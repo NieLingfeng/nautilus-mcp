@@ -1,0 +1,27 @@
+{
+  "name": "nautilus-mcp",
+  "version": "0.9.0",
+  "private": false,
+  "type": "module",
+  "description": "Cross-framework, model-agnostic memory & governance layer for AI agents (MCP server + core).",
+  "bin": {
+    "nautilus-mcp": "bin/nautilus-mcp.js",
+    "nautilus-import": "bin/nautilus-import.js",
+    "nautilus-config": "bin/nautilus-config.js",
+    "nautilus-http": "bin/nautilus-http.js",
+    "nautilus-context": "bin/nautilus-context.js",
+    "nautilus-rules": "bin/nautilus-rules.js",
+    "nautilus-hook": "bin/nautilus-hook.js",
+    "nautilus-rekey": "bin/nautilus-rekey.js",
+    "nautilus-claude-hook": "bin/nautilus-claude-hook.js",
+    "nautilus-distill": "bin/nautilus-distill.js",
+    "nautilus-replay": "bin/nautilus-replay.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}

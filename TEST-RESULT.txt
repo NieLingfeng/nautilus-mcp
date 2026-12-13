@@ -1,0 +1,386 @@
+
+> nautilus-mcp@0.8.1 test
+> node --test
+
+TAP version 13
+# Subtest: 群聊发送与读取
+ok 1 - 群聊发送与读取
+  ---
+  duration_ms: 38.138752
+  type: 'test'
+  ...
+# Subtest: namespace 隔离
+ok 2 - namespace 隔离
+  ---
+  duration_ms: 134.34176
+  type: 'test'
+  ...
+# Subtest: 方案投票与覆盖
+ok 3 - 方案投票与覆盖
+  ---
+  duration_ms: 79.32352
+  type: 'test'
+  ...
+# Subtest: context 只包含 verified
+ok 4 - context 只包含 verified
+  ---
+  duration_ms: 35.353344
+  type: 'test'
+  ...
+# Subtest: context 遵守 maxChars 预算
+ok 5 - context 遵守 maxChars 预算
+  ---
+  duration_ms: 35.510784
+  type: 'test'
+  ...
+# Subtest: 空 query 返回最近 verified
+ok 6 - 空 query 返回最近 verified
+  ---
+  duration_ms: 16.376448
+  type: 'test'
+  ...
+# Subtest: source=user 记为 verified，guess 记为 candidate
+ok 7 - source=user 记为 verified，guess 记为 candidate
+  ---
+  duration_ms: 32.847232
+  type: 'test'
+  ...
+# Subtest: 默认召回只返回 verified
+ok 8 - 默认召回只返回 verified
+  ---
+  duration_ms: 9.238912
+  type: 'test'
+  ...
+# Subtest: includeCandidates 可以拿到候选并标注 tier
+ok 9 - includeCandidates 可以拿到候选并标注 tier
+  ---
+  duration_ms: 6.92864
+  type: 'test'
+  ...
+# Subtest: 重复文本去重
+ok 10 - 重复文本去重
+  ---
+  duration_ms: 4.031232
+  type: 'test'
+  ...
+# Subtest: 密钥会被脱敏
+ok 11 - 密钥会被脱敏
+  ---
+  duration_ms: 2.98624
+  type: 'test'
+  ...
+# Subtest: memory_verify 需要证据并升级 tier
+ok 12 - memory_verify 需要证据并升级 tier
+  ---
+  duration_ms: 9.123584
+  type: 'test'
+  ...
+# Subtest: forget 删除并持久化
+ok 13 - forget 删除并持久化
+  ---
+  duration_ms: 16.883072
+  type: 'test'
+  ...
+# Subtest: distill: 切分 train/eval 并生成 method/anti 样本
+ok 14 - distill: 切分 train/eval 并生成 method/anti 样本
+  ---
+  duration_ms: 21.314048
+  type: 'test'
+  ...
+# Subtest: distill: 评测污染被过滤
+ok 15 - distill: 评测污染被过滤
+  ---
+  duration_ms: 5.320704
+  type: 'test'
+  ...
+# Subtest: distill: 拒绝 Claude 输出等禁止来源
+ok 16 - distill: 拒绝 Claude 输出等禁止来源
+  ---
+  duration_ms: 6.278272
+  type: 'test'
+  ...
+# Subtest: preference: method/anti 按任务配对
+ok 17 - preference: method/anti 按任务配对
+  ---
+  duration_ms: 10.76864
+  type: 'test'
+  ...
+# Subtest: 工具预算触发 converge 后 stopped
+ok 18 - 工具预算触发 converge 后 stopped
+  ---
+  duration_ms: 0.935168
+  type: 'test'
+  ...
+# Subtest: reset 清空计数
+ok 19 - reset 清空计数
+  ---
+  duration_ms: 0.23488
+  type: 'test'
+  ...
+# Subtest: 不同 session 独立
+ok 20 - 不同 session 独立
+  ---
+  duration_ms: 0.18432
+  type: 'test'
+  ...
+# Subtest: Claude Code hook 自动写 journal
+ok 21 - Claude Code hook 自动写 journal
+  ---
+  duration_ms: 352.09856
+  type: 'test'
+  ...
+# Subtest: HTTP：保存/召回/namespace 隔离
+ok 22 - HTTP：保存/召回/namespace 隔离
+  ---
+  duration_ms: 235.497216
+  type: 'test'
+  ...
+# Subtest: HTTP：verify / delete
+ok 23 - HTTP：verify / delete
+  ---
+  duration_ms: 159.189248
+  type: 'test'
+  ...
+# Subtest: HTTP：token 鉴权
+ok 24 - HTTP：token 鉴权
+  ---
+  duration_ms: 157.462144
+  type: 'test'
+  ...
+# Subtest: HTTP：/context 返回记忆块
+ok 25 - HTTP：/context 返回记忆块
+  ---
+  duration_ms: 87.001088
+  type: 'test'
+  ...
+# Subtest: HTTP：群聊与方案投票
+ok 26 - HTTP：群聊与方案投票
+  ---
+  duration_ms: 288.347904
+  type: 'test'
+  ...
+# Subtest: HTTP：受保护协议审批
+ok 27 - HTTP：受保护协议审批
+  ---
+  duration_ms: 157.82592
+  type: 'test'
+  ...
+# Subtest: HTTP：governor tick/status/reset
+ok 28 - HTTP：governor tick/status/reset
+  ---
+  duration_ms: 72.10048
+  type: 'test'
+  ...
+# Subtest: HTTP：Web 面板与记忆列表
+ok 29 - HTTP：Web 面板与记忆列表
+  ---
+  duration_ms: 91.111552
+  type: 'test'
+  ...
+# Subtest: HTTP：搜索、删除、导出训练集
+ok 30 - HTTP：搜索、删除、导出训练集
+  ---
+  duration_ms: 180.487552
+  type: 'test'
+  ...
+# Subtest: HTTP：决策日志与轨迹导出
+ok 31 - HTTP：决策日志与轨迹导出
+  ---
+  duration_ms: 123.570944
+  type: 'test'
+  ...
+# Subtest: HTTP：PATCH 记忆与 namespaces 列表
+ok 32 - HTTP：PATCH 记忆与 namespaces 列表
+  ---
+  duration_ms: 58.104064
+  type: 'test'
+  ...
+# Subtest: HTTP：加密协议需要主密码
+ok 33 - HTTP：加密协议需要主密码
+  ---
+  duration_ms: 337.15648
+  type: 'test'
+  ...
+# Subtest: HTTP：policy check
+ok 34 - HTTP：policy check
+  ---
+  duration_ms: 18.8576
+  type: 'test'
+  ...
+# Subtest: 导入旧库：无 tier 的语义记忆按 verified 处理，trace 默认跳过
+ok 35 - 导入旧库：无 tier 的语义记忆按 verified 处理，trace 默认跳过
+  ---
+  duration_ms: 10.236672
+  type: 'test'
+  ...
+# Subtest: includeTraces 可以导入 trace
+ok 36 - includeTraces 可以导入 trace
+  ---
+  duration_ms: 20.686208
+  type: 'test'
+  ...
+# Subtest: 导入 DSH journal：跳过评测会话
+ok 37 - 导入 DSH journal：跳过评测会话
+  ---
+  duration_ms: 70.209408
+  type: 'test'
+  ...
+# Subtest: 记录与按 session 查询
+ok 38 - 记录与按 session 查询
+  ---
+  duration_ms: 68.711424
+  type: 'test'
+  ...
+# Subtest: 轨迹导出：ok 会话生成 agent-sft
+ok 39 - 轨迹导出：ok 会话生成 agent-sft
+  ---
+  duration_ms: 59.747456
+  type: 'test'
+  ...
+# Subtest: namespace 隔离
+ok 40 - namespace 隔离
+  ---
+  duration_ms: 112.337408
+  type: 'test'
+  ...
+# Subtest: 先失败后成功的 session 仍算成功轨迹
+ok 41 - 先失败后成功的 session 仍算成功轨迹
+  ---
+  duration_ms: 53.305472
+  type: 'test'
+  ...
+# Subtest: 恢复 session 同时生成 method card 和 anti card
+ok 42 - 恢复 session 同时生成 method card 和 anti card
+  ---
+  duration_ms: 73.287936
+  type: 'test'
+  ...
+# Subtest: MCP initialize / tools/list / 保存与召回
+ok 43 - MCP initialize / tools/list / 保存与召回
+  ---
+  duration_ms: 545.717504
+  type: 'test'
+  ...
+# Subtest: 未知工具返回错误而不是崩溃
+ok 44 - 未知工具返回错误而不是崩溃
+  ---
+  duration_ms: 435.259264
+  type: 'test'
+  ...
+# Subtest: MCP resources：list/read verified 记忆
+ok 45 - MCP resources：list/read verified 记忆
+  ---
+  duration_ms: 282.42688
+  type: 'test'
+  ...
+# Subtest: MCP：两次 memory_export 不覆盖同一目录
+ok 46 - MCP：两次 memory_export 不覆盖同一目录
+  ---
+  duration_ms: 407.90144
+  type: 'test'
+  ...
+# Subtest: 测试通过 → stop
+ok 47 - 测试通过 → stop
+  ---
+  duration_ms: 0.927488
+  type: 'test'
+  ...
+# Subtest: 有规则且 <12 模块 → 禁止委派
+ok 48 - 有规则且 <12 模块 → 禁止委派
+  ---
+  duration_ms: 0.313856
+  type: 'test'
+  ...
+# Subtest: 有规则且 12 模块 + 大规模 → 允许委派
+ok 49 - 有规则且 12 模块 + 大规模 → 允许委派
+  ---
+  duration_ms: 0.103552
+  type: 'test'
+  ...
+# Subtest: 预算 converge → stop
+ok 50 - 预算 converge → stop
+  ---
+  duration_ms: 0.130176
+  type: 'test'
+  ...
+# Subtest: 到达期望步数 → stop
+ok 51 - 到达期望步数 → stop
+  ---
+  duration_ms: 5.725952
+  type: 'test'
+  ...
+# Subtest: 协议列表不含正文，读取需要审批
+ok 52 - 协议列表不含正文，读取需要审批
+  ---
+  duration_ms: 61.088768
+  type: 'test'
+  ...
+# Subtest: 拒绝后不能读
+ok 53 - 拒绝后不能读
+  ---
+  duration_ms: 56.139904
+  type: 'test'
+  ...
+# Subtest: namespace 隔离
+ok 54 - namespace 隔离
+  ---
+  duration_ms: 100.794624
+  type: 'test'
+  ...
+# Subtest: 协议正文加密：正确/错误/缺失主密码
+ok 55 - 协议正文加密：正确/错误/缺失主密码
+  ---
+  duration_ms: 341.252352
+  type: 'test'
+  ...
+# Subtest: 轮换主密码后新密码可读、旧密码不可读
+ok 56 - 轮换主密码后新密码可读、旧密码不可读
+  ---
+  duration_ms: 541.039616
+  type: 'test'
+  ...
+# Subtest: 明文库可一键加密
+ok 57 - 明文库可一键加密
+  ---
+  duration_ms: 223.294976
+  type: 'test'
+  ...
+# Subtest: 旧密码错误时拒绝轮换
+ok 58 - 旧密码错误时拒绝轮换
+  ---
+  duration_ms: 189.208064
+  type: 'test'
+  ...
+# Subtest: replay: 列出并复现轨迹
+ok 59 - replay: 列出并复现轨迹
+  ---
+  duration_ms: 23.0624
+  type: 'test'
+  ...
+# Subtest: SQLite 存储与 namespace 隔离
+ok 60 - SQLite 存储与 namespace 隔离
+  ---
+  duration_ms: 53.034368
+  type: 'test'
+  ...
+# Subtest: SQLite 持久化与 tier
+ok 61 - SQLite 持久化与 tier
+  ---
+  duration_ms: 37.688192
+  type: 'test'
+  ...
+# Subtest: SQLite 更新记忆正文
+ok 62 - SQLite 更新记忆正文
+  ---
+  duration_ms: 30.699904
+  type: 'test'
+  ...
+1..62
+# tests 62
+# suites 0
+# pass 62
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2922.039808

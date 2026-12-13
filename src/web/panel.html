@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nautilus Panel</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1115; --card:#171a21; --line:#2a2f3a; --text:#e6e9ef; --muted:#9aa3b2; --accent:#4f8cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); }
+  header { position:sticky; top:0; display:flex; gap:8px; align-items:center; padding:10px 14px; background:#12151b; border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; margin:0 10px 0 0; }
+  input, textarea, button { background:#0d1015; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:inherit; }
+  button { cursor:pointer; background:#1d2430; }
+  button:hover { border-color:var(--accent); }
+  main { display:grid; gap:12px; padding:12px; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; min-width:0; }
+  h2 { font-size:13px; margin:0 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+  .row { display:flex; gap:6px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
+  .item { border-top:1px solid var(--line); padding:6px 0; }
+  .item:first-child { border-top:0; }
+  .tier { font-size:11px; color:var(--muted); border:1px solid var(--line); border-radius:99px; padding:1px 6px; margin-right:6px; }
+  .muted { color:var(--muted); }
+  .pill { display:inline-block; padding:2px 8px; border-radius:99px; border:1px solid var(--line); margin-right:6px; }
+  pre { white-space:pre-wrap; word-break:break-word; margin:0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Nautilus</h1>
+  <input id="token" placeholder="API token（无则留空）" style="width:180px">
+  <input id="ns" value="default" style="width:120px" title="namespace" list="nsList">
+  <datalist id="nsList"></datalist>
+  <button id="refresh">刷新</button>
+  <span id="status" class="muted"></span>
+</header>
+<main>
+  <section>
+    <h2>统计</h2>
+    <div id="stats" class="muted">—</div>
+  </section>
+
+  <section>
+    <h2>记忆</h2>
+    <div class="row"><input id="memQuery" placeholder="搜索记忆" style="flex:1"><button id="memSearch">搜索</button><button id="memExport">导出训练集</button></div>
+    <div id="memories" class="muted">—</div>
+    <div class="row" style="margin-top:8px">
+      <textarea id="memText" rows="2" placeholder="新记忆（source=user 才会默认注入）" style="flex:1"></textarea>
+    </div>
+    <div class="row">
+      <select id="memKind">
+        <option value="fact">fact</option>
+        <option value="preference">preference</option>
+        <option value="note">note</option>
+        <option value="insight">insight</option>
+      </select>
+      <button id="memSave">保存记忆</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>受保护协议</h2>
+    <div id="protocols" class="muted">—</div>
+    <div id="requests" style="margin-top:8px"></div>
+  </section>
+
+  <section>
+    <h2>群聊</h2>
+    <div class="row"><input id="room" value="dev" style="width:120px"><button id="roomLoad">读取</button></div>
+    <div id="messages" class="muted">—</div>
+    <div class="row" style="margin-top:8px">
+      <input id="msg" placeholder="发一条消息" style="flex:1">
+      <button id="post">发送</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Governor</h2>
+    <div id="gov" class="muted">—</div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id)
+const state = { token: localStorage.getItem('nautilus-token') ?? '', namespace: localStorage.getItem('nautilus-namespace') ?? 'default' }
+$('token').value = state.token
+$('ns').value = state.namespace
+
+function headers(extra) {
+  const h = { 'content-type': 'application/json', 'x-nautilus-namespace': $('ns').value || 'default', ...extra }
+  const token = $('token').value.trim()
+  if (token) h['x-nautilus-token'] = token
+  return h
+}
+async function api(path, options) {
+  const res = await fetch(path, { ...options, headers: headers(options?.headers) })
+  const text = await res.text()
+  if (!res.ok) throw new Error(res.status + ' ' + text.slice(0, 200))
+  return text ? JSON.parse(text) : {}
+}
+function el(tag, cls, text) { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node }
+function renderStats(s) {
+  const box = $('stats'); box.textContent = ''
+  const p = el('div', '', '总计 ' + s.total + ' 条')
+  const tiers = Object.entries(s.byTier || {}).map(([k, v]) => k + ':' + v).join(' · ')
+  const kinds = Object.entries(s.byKind || {}).map(([k, v]) => k + ':' + v).join(' · ')
+  box.append(p, el('div', 'muted', tiers), el('div', 'muted', kinds))
+}
+async function loadMemories(query) {
+  const suffix = query ? '&q=' + encodeURIComponent(query) : ''
+  const data = await api('/memory/list?limit=30' + suffix)
+  const box = $('memories'); box.textContent = ''
+  if (!data.items.length) { box.textContent = '（空）'; return }
+  for (const item of data.items) {
+    const row = el('div', 'item')
+    row.append(el('span', 'tier', item.tier), document.createTextNode(item.text))
+    const edit = el('button', '', '编辑')
+    edit.onclick = async () => {
+      const text = prompt('修改记忆正文', item.text)
+      if (text === null || text.trim() === '') return
+      await api('/memory/' + item.id, { method: 'PATCH', body: JSON.stringify({ text: text.trim() }) })
+      await loadMemories(query)
+    }
+    row.append(edit)
+    const del = el('button', '', '删除')
+    del.onclick = async () => { if (!confirm('删除这条记忆？')) return; await api('/memory/' + item.id, { method: 'DELETE' }); await loadMemories(query) }
+    row.append(del)
+    box.append(row)
+  }
+}
+async function loadProtocols() {
+  const data = await api('/protocol/list')
+  const box = $('protocols'); box.textContent = ''
+  for (const p of data.protocols) {
+    const row = el('div', 'item', '🔒 ' + p.title + '（' + p.id + '）')
+    const req = el('button', '', '申请')
+    req.onclick = async () => {
+      const purpose = prompt('读取用途？') ?? ''
+      await api('/protocol/request', { method: 'POST', body: JSON.stringify({ protocolId: p.id, requester: 'panel', purpose }) })
+      await refresh()
+    }
+    row.append(req)
+    box.append(row)
+  }
+  if (!data.protocols.length) box.textContent = '（空）'
+  const reqs = await api('/protocol/requests')
+  const rbox = $('requests'); rbox.textContent = ''
+  for (const r of reqs.requests.slice(0, 10)) {
+    const row = el('div', 'item')
+    row.append(el('span', 'pill', r.status), document.createTextNode(r.title + ' · ' + r.requester + ' · ' + (r.purpose || '')))
+    if (r.status === 'pending') {
+      const approve = el('button', '', '批准'); approve.onclick = async () => { await api('/protocol/decide', { method: 'POST', body: JSON.stringify({ requestId: r.id, approve: true, by: 'panel' }) }); await refresh() }
+      const deny = el('button', '', '拒绝'); deny.onclick = async () => { await api('/protocol/decide', { method: 'POST', body: JSON.stringify({ requestId: r.id, approve: false, by: 'panel' }) }); await refresh() }
+      row.append(approve, deny)
+    }
+    rbox.append(row)
+  }
+}
+async function loadMessages() {
+  const room = $('room').value || 'dev'
+  const data = await api('/group/read?room=' + encodeURIComponent(room))
+  const box = $('messages'); box.textContent = ''
+  if (!data.messages.length) { box.textContent = '（空）'; return }
+  for (const m of data.messages) box.append(el('div', 'item', '[' + m.author + '] ' + m.text))
+}
+async function loadGovernor() {
+  const data = await api('/governor/status?session=panel')
+  $('gov').textContent = 'calls=' + data.calls + ' elapsed=' + Math.round(data.elapsedMs / 1000) + 's advice=' + data.advice
+}
+async function loadNamespaces() {
+  try {
+    const data = await api('/namespaces')
+    const list = $('nsList'); list.textContent = ''
+    for (const ns of data.namespaces) { const opt = document.createElement('option'); opt.value = ns; list.append(opt) }
+  } catch {}
+}
+async function refresh() {
+  $('status').textContent = '加载中…'
+  try {
+    const stats = await api('/memory/stats')
+    renderStats(stats)
+    await loadNamespaces(); await loadMemories(); await loadProtocols(); await loadMessages(); await loadGovernor()
+    $('status').textContent = '已刷新 ' + new Date().toLocaleTimeString()
+  } catch (error) {
+    $('status').textContent = '错误：' + error.message
+  }
+}
+$('memSearch').onclick = () => loadMemories($('memQuery').value.trim())
+$('memExport').onclick = async () => {
+  const result = await api('/memory/export', { method: 'POST' })
+  $('status').textContent = '导出 ' + result.facts + ' 条记忆 → ' + result.dir
+}
+$('refresh').onclick = refresh
+$('roomLoad').onclick = loadMessages
+$('memSave').onclick = async () => {
+  const text = $('memText').value.trim(); if (!text) return
+  await api('/memory/save', { method: 'POST', body: JSON.stringify({ text, kind: $('memKind').value, source: 'user' }) })
+  $('memText').value = ''; await refresh()
+}
+$('post').onclick = async () => {
+  const text = $('msg').value.trim(); if (!text) return
+  await api('/group/post', { method: 'POST', body: JSON.stringify({ room: $('room').value || 'dev', author: 'panel', text }) })
+  $('msg').value = ''; await loadMessages()
+}
+refresh()
+</script>
+</body>
+</html>
