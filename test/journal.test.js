@@ -60,6 +60,7 @@ test('恢复 session 同时生成 method card 和 anti card', () => {
   j.log({ session: 'r1', task: '修 m0', tool: 'bash', args: 'test', status: 'ok' })
   const { methods, antis } = j.cards()
   assert.equal(methods.length, 1)
+  assert.equal(methods[0].cardAuthor, 'template')
   assert.equal(antis.length, 1)
   assert.equal(methods[0].steps.length, 2)
   assert.equal(antis[0].lesson, '先看失败名')

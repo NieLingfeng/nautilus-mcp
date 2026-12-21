@@ -45,14 +45,13 @@ node bin/nautilus-distill.js --export ~/.nautilus/exports/<ts> --out ./distill-d
 
 ## 3. 训练
 
-16GB GPU（Qwen3.5-9B 示例）：
+16GB GPU（Qwen3-8B 4bit 示例；详见 `QLORA-9B.md`）：
 
 ```bash
 python distill/train_qlora.py \
-  --model Qwen/Qwen3.5-9B-Instruct \
+  --model Qwen/Qwen3-8B \
   --train distill-data/train.jsonl \
-  --eval distill-data/eval.jsonl \
-  --out out/qwen9b-nautilus
+  --out out/qwen9b-nautilus --smoke --epochs 1 --max-len 1024
 ```
 
 CPU 冒烟（小模型，仅验证流程）：
@@ -68,10 +67,11 @@ python distill/train_qlora.py \
 
 ```bash
 python distill/eval_qa.py --model <base> --adapter out/qwen9b-nautilus \
-  --eval distill-data/eval.jsonl --out eval.json
+  --eval distill-data/holdout.jsonl --out eval.json --load-4bit
 ```
 
 指标：命中率、样例、逐条输出。训练/评测题必须按事实切分，评测题不能进训练集。
+`eval_qa.py` 会先校验 `holdout.sha256`（fail-closed）；训练脚本禁止读取 holdout/eval。9B QLoRA/DPO 的 4bit/显存/DPO 参考模型/anti-card 专项见 `QLORA-9B.md`。
 
 ## 5. 门控
 

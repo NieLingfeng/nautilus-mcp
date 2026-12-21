@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { buildDistillSet } from '../src/core/distill.js'
 
 function writeJsonl(file, rows) { fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n') }
@@ -63,4 +64,59 @@ test('preference: method/anti 按任务配对', () => {
   const row = JSON.parse(fs.readFileSync(result.out, 'utf8').trim())
   assert.match(row.chosen, /bash\(test\)/)
   assert.match(row.rejected, /缩小范围/)
+})
+
+test('distill: 拒绝 Claude/unknown 卡片文本', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'naut-cardprov-'))
+  writeJsonl(path.join(dir, 'sft.jsonl'), [])
+  writeJsonl(path.join(dir, 'method-cards.jsonl'), [
+    { id: 'm1', kind: 'method', cardAuthor: 'claude', title: 't', steps: [{ tool: 'bash', args: 'x', status: 'ok' }], evidence: ['s1'] },
+    { id: 'm2', kind: 'method', cardAuthor: 'template', title: 't2', steps: [{ tool: 'bash', args: 'y', status: 'ok' }], evidence: ['s2'] },
+  ])
+  writeJsonl(path.join(dir, 'anti-cards.jsonl'), [])
+  const manifest = buildDistillSet({ exportDir: dir, outDir: path.join(dir, 'd'), holdout: 0 })
+  assert.equal(manifest.rejected.cardProvenance, 1)
+})
+
+test('distill: holdout 冻结并哈希归档，train/holdout 不重叠', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'naut-holdout-'))
+  const sft = Array.from({ length: 40 }, (_, i) => ({ messages: [
+    { role: 'user', content: '绑定事实 ' + i + ' 代号 X-' + String(i).padStart(3, '0') },
+    { role: 'assistant', content: '记住 ' + i },
+  ] }))
+  writeJsonl(path.join(dir, 'sft.jsonl'), sft)
+  writeJsonl(path.join(dir, 'agent-sft.jsonl'), [])
+  writeJsonl(path.join(dir, 'method-cards.jsonl'), [])
+  writeJsonl(path.join(dir, 'anti-cards.jsonl'), [])
+  const out = path.join(dir, 'distill')
+  const manifest = buildDistillSet({ exportDir: dir, outDir: out, holdout: 0.25 })
+  const raw = fs.readFileSync(path.join(out, 'holdout.jsonl'))
+  const hash = createHash('sha256').update(raw).digest('hex')
+  assert.equal(manifest.holdout.sha256, hash)
+  assert.equal(fs.readFileSync(path.join(out, 'holdout.sha256'), 'utf8').trim(), hash + '  holdout.jsonl')
+  const trainKeys = new Set(fs.readFileSync(path.join(out, 'train.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).messages[0].content))
+  const holdKeys = fs.readFileSync(path.join(out, 'holdout.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).messages[0].content)
+  for (const k of holdKeys) assert.equal(trainKeys.has(k), false)
+})
+
+test('preference: holdout 卡不进入 preference（防止 DPO 泄漏 holdout）', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'naut-prefleak-'))
+  writeJsonl(path.join(dir, 'sft.jsonl'), [])
+  writeJsonl(path.join(dir, 'agent-sft.jsonl'), [
+    { session: 's0', messages: [{ role: 'user', content: '任务 0' }, { role: 'assistant', content: '1. bash(x) -> ok' }] },
+    { session: 's1', messages: [{ role: 'user', content: '任务 1' }, { role: 'assistant', content: '1. bug(x) -> error' }] },
+  ])
+  writeJsonl(path.join(dir, 'method-cards.jsonl'), [{ id: 'm1', kind: 'method', cardAuthor: 'template', title: '修 漏洞', steps: [{ tool: 'bash', args: 'test', status: 'ok' }], evidence: ['s0'] }])
+  writeJsonl(path.join(dir, 'anti-cards.jsonl'), [{ id: 'a1', kind: 'anti', cardAuthor: 'template', title: 'Avoid: 修 漏洞', failedStep: { tool: 'bash', args: 'test', status: 'error' }, lesson: '先复现', evidence: ['s1'] }])
+  const out = path.join(dir, 'distill')
+  buildDistillSet({ exportDir: dir, outDir: out, holdout: 1 })
+  const meta = JSON.parse(fs.readFileSync(path.join(out, 'holdout.meta.json'), 'utf8'))
+  assert.ok(meta.holdoutCardIds.includes('m1'))
+  const pref = buildPreferenceSet({ exportDir: dir, outDir: out })
+  assert.equal(pref.pairs, 0)
+  assert.ok(pref.skippedHoldout >= 1)
+  const out2 = path.join(dir, 'distill2')
+  buildDistillSet({ exportDir: dir, outDir: out2, holdout: 0 })
+  const pref2 = buildPreferenceSet({ exportDir: dir, outDir: out2 })
+  assert.equal(pref2.pairs, 1)
 })

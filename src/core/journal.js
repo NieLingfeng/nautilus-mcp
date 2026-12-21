@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
+import { openDatabase, execWithRetry } from './sqlite-open.js'
 import { isEvalLike, redact } from './safety.js'
 
 const SCHEMA = `
@@ -43,10 +43,8 @@ export class JournalStore {
   constructor(file, options = {}) {
     this.namespace = String(options.namespace ?? 'default')
     fs.mkdirSync(path.dirname(file), { recursive: true })
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode=WAL')
-    this.db.exec('PRAGMA synchronous=NORMAL')
-    this.db.exec(SCHEMA)
+    this.db = openDatabase(file)
+    execWithRetry(this.db, SCHEMA)
     for (const [name, type] of EXTRA_COLUMNS) {
       try { this.db.exec(`ALTER TABLE decisions ADD COLUMN ${name} ${type}`) } catch {}
     }
@@ -116,7 +114,7 @@ export class JournalStore {
         const key = task + '|' + steps.map((s) => s.tool + '(' + s.args + ')').join('>')
         if (!methods.has(key)) {
           methods.set(key, {
-            id: cardId('m', key), kind: 'method', title: task, when: task,
+            id: cardId('m', key), kind: 'method', cardAuthor: 'template', cardGenerator: 'nautilus-journal/v1', title: task, when: task,
             steps, evidence: [traj.session], successCount: 1,
           })
         } else methods.get(key).successCount++
@@ -126,7 +124,7 @@ export class JournalStore {
         const key = task + '|' + s.tool + '|' + s.args + '|' + (s.error || s.status)
         if (!antis.has(key)) {
           antis.set(key, {
-            id: cardId('a', key), kind: 'anti', title: 'Avoid: ' + task,
+            id: cardId('a', key), kind: 'anti', cardAuthor: 'template', cardGenerator: 'nautilus-journal/v1', title: 'Avoid: ' + task,
             failedStep: { tool: s.tool, args: s.args, status: s.status },
             error: s.error || '', lesson, evidence: [traj.session],
           })

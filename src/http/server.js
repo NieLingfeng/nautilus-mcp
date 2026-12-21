@@ -10,6 +10,8 @@ import { JournalStore } from '../core/journal.js'
 import { evaluatePolicy } from '../core/policy.js'
 import { cleanFactRecords } from '../core/safety.js'
 import { PANEL_HTML } from '../web/panel.js'
+import { JobQueue } from '../core/jobs.js'
+import { exportMemory, exportJournal, nextExportDir } from '../core/exports.js'
 
 const MAX_BODY = 1024 * 1024
 const NS_RE = /^[A-Za-z0-9_-]{1,64}$/
@@ -32,18 +34,22 @@ async function readJson(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
-export function createHttpServer({ dbFile, token, defaultNamespace = 'default', protocolSecret }) {
+export function createHttpServer({ dbFile, token, defaultNamespace = 'default', protocolSecret, governorOptions = {}, governorEnforce = false }) {
   const stores = new Map()
   const collabStores = new Map()
   const protocolStores = new Map()
   const journalStores = new Map()
-  const governor = new Governor()
+  const governor = new Governor(governorOptions)
+  const jobs = new JobQueue({ concurrency: 2 })
+  const exportBase = path.dirname(dbFile)
+  const journalFile = dbFile.replace(/\.db$/, '') + '-journal.db'
   const getStore = (namespace) => {
     if (!stores.has(namespace)) stores.set(namespace, new SqliteStore(dbFile, { namespace }))
     return stores.get(namespace)
   }
+  const collabFile = process.env.NAUTILUS_COLLAB_DB || (dbFile.replace(/\.db$/, '') + '-collab.db')
   const getCollab = (namespace) => {
-    if (!collabStores.has(namespace)) collabStores.set(namespace, new CollabStore(dbFile.replace(/\.db$/, '') + '-collab.db', { namespace }))
+    if (!collabStores.has(namespace)) collabStores.set(namespace, new CollabStore(collabFile, { namespace }))
     return collabStores.get(namespace)
   }
   const getProtocol = (namespace) => {
@@ -64,6 +70,11 @@ export function createHttpServer({ dbFile, token, defaultNamespace = 'default', 
       const url = new URL(req.url ?? '/', 'http://localhost')
       const namespace = String(req.headers['x-nautilus-namespace'] ?? url.searchParams.get('namespace') ?? defaultNamespace)
       if (!NS_RE.test(namespace)) return send(res, 400, { error: 'invalid namespace' })
+      if (req.method === 'GET' && (url.pathname === '/lora' || url.pathname === '/lora/')) {
+        const loraUrl = process.env.NAUTILUS_LORA_URL || `http://127.0.0.1:${process.env.NAUTILUS_LORA_PORT || '7860'}/`
+        res.writeHead(302, { location: loraUrl, 'cache-control': 'no-store' })
+        return res.end()
+      }
       const store = getStore(namespace)
 
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/panel')) {
@@ -81,29 +92,23 @@ export function createHttpServer({ dbFile, token, defaultNamespace = 'default', 
         return send(res, 200, { namespace, count: items.length, items })
       }
       if (req.method === 'POST' && url.pathname === '/memory/export') {
-        const candidates = store.list({ tier: 'verified', limit: 2000 })
-        const { kept: facts, rejected } = cleanFactRecords(candidates)
-        const dir = path.join(path.dirname(dbFile), 'exports', String(Date.now()))
-        fs.mkdirSync(dir, { recursive: true })
-        fs.writeFileSync(path.join(dir, 'facts.jsonl'), facts.map((f) => JSON.stringify(f)).join('\n') + (facts.length ? '\n' : ''))
-        const questionOf = (f) => {
-          const entity = (f.entities ?? [])[0]
-          if (f.kind === 'preference') return '我的长期偏好是什么？请完整复述。'
-          if (f.kind === 'fact') return entity ? `关于「${entity}」，你记得的事实是什么？` : '关于这件事，你记得的事实是什么？'
-          if (f.kind === 'insight') return '这条经验/方法是什么？'
-          return '这条长期笔记的内容是什么？'
-        }
-        const sft = facts.map((f) => ({ messages: [
-          { role: 'system', content: '你是用户的个人助手。下面这些是用户要求长期记住的事实与偏好，回答时必须遵守；不确定就说不确定。' },
-          { role: 'user', content: questionOf(f) },
-          { role: 'assistant', content: f.text },
-        ] }))
-        fs.writeFileSync(path.join(dir, 'sft.jsonl'), sft.map((x) => JSON.stringify(x)).join('\n') + (sft.length ? '\n' : ''))
-        const journalStore = getJournal(namespace)
-        const journal = journalStore.export(dir)
-        const sessions = journalStore.trajectories().map((t) => ({ session: t.session, task: t.task, ok: t.ok, failed: t.failed, steps: t.steps.length }))
-        fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({ generatedAt: new Date().toISOString(), facts: facts.length, sft: sft.length, ...journal, sessions }, null, 2))
-        return send(res, 200, { dir, facts: facts.length, sft: sft.length, ...journal, rejected })
+        const body = await readJson(req).catch(() => ({}))
+        const asyncMode = body?.async === true || url.searchParams.get('async') === '1'
+        if (asyncMode) return send(res, 202, jobs.enqueue('memory_export', { kind: 'memory', root: exportBase, dbFile, namespace, journalFile, dir: nextExportDir(exportBase) }))
+        return send(res, 200, exportMemory({ root: exportBase, dbFile, namespace, journalFile, dir: nextExportDir(exportBase) }))
+      }
+      if (req.method === 'GET' && url.pathname === '/jobs') {
+        return send(res, 200, { jobs: jobs.list({ limit: Number(url.searchParams.get('limit') ?? 50) }) })
+      }
+      const jobMatch = url.pathname.match(/^\/jobs\/(job-[A-Za-z0-9-]+)$/)
+      if (req.method === 'GET' && jobMatch !== null) {
+        const job = jobs.get(jobMatch[1])
+        return job === undefined ? send(res, 404, { error: 'job not found' }) : send(res, 200, job)
+      }
+      if (governorEnforce && /^\/(memory|context|group|plan|protocol|journal|policy)(\/|$)/.test(url.pathname)) {
+        const session = String(req.headers['x-nautilus-session'] ?? 'http')
+        const status = governor.tick(session)
+        if (status.advice === 'converge' || status.advice === 'stopped') return send(res, 429, { error: 'governor budget exceeded', ...status })
       }
       if (req.method === 'GET' && url.pathname === '/health') {
         return send(res, 200, { ok: true, namespaces: [...stores.keys()] })
@@ -141,7 +146,35 @@ export function createHttpServer({ dbFile, token, defaultNamespace = 'default', 
       }
       if (req.method === 'GET' && url.pathname === '/group/read') {
         const room = String(url.searchParams.get('room') ?? '')
-        return send(res, 200, { namespace, room, messages: getCollab(namespace).list(room, { since: Number(url.searchParams.get('since') ?? 0), limit: Number(url.searchParams.get('limit') ?? 30) }) })
+        const opts = { limit: Number(url.searchParams.get('limit') ?? 30) }
+        if (url.searchParams.has('since')) opts.since = Number(url.searchParams.get('since'))
+        if (url.searchParams.has('afterSeq')) opts.afterSeq = Number(url.searchParams.get('afterSeq'))
+        if (url.searchParams.get('agent')) opts.agent = String(url.searchParams.get('agent'))
+        const messages = getCollab(namespace).list(room, opts)
+        return send(res, 200, { namespace, room, messages, cursor: messages.length ? messages[messages.length - 1].seq : undefined })
+      }
+      if (req.method === 'POST' && url.pathname === '/collab/register') {
+        const body = await readJson(req)
+        return send(res, 200, getCollab(namespace).registerAgent(body))
+      }
+      if (req.method === 'POST' && url.pathname === '/collab/wake/next') {
+        const body = await readJson(req).catch(() => ({}))
+        const waitMs = Math.max(0, Math.min(25000, Number(body.waitMs ?? 0) || 0))
+        const deadline = Date.now() + waitMs
+        let jobs = []
+        do {
+          jobs = getCollab(namespace).leaseWake(body)
+          if (jobs.length > 0 || Date.now() >= deadline) break
+          await new Promise((resolve) => setTimeout(resolve, 200))
+        } while (true)
+        return send(res, 200, { namespace, jobs })
+      }
+      if (req.method === 'POST' && url.pathname === '/collab/wake/ack') {
+        const body = await readJson(req)
+        return send(res, 200, getCollab(namespace).ackWake(Number(body.id), body))
+      }
+      if (req.method === 'GET' && url.pathname === '/collab/wake/status') {
+        return send(res, 200, { namespace, ...getCollab(namespace).wakeStatus(url.searchParams.get('room') ?? undefined) })
       }
       if (req.method === 'POST' && url.pathname === '/plan/create') {
         const body = await readJson(req)
@@ -199,7 +232,10 @@ export function createHttpServer({ dbFile, token, defaultNamespace = 'default', 
         return send(res, 200, { namespace, items: getJournal(namespace).list({ session: url.searchParams.get('session') ?? undefined, limit: Number(url.searchParams.get('limit') ?? 50) }) })
       }
       if (req.method === 'POST' && url.pathname === '/journal/export') {
-        return send(res, 200, getJournal(namespace).export(path.join(path.dirname(dbFile), 'exports', String(Date.now()))))
+        const body = await readJson(req).catch(() => ({}))
+        const asyncMode = body?.async === true || url.searchParams.get('async') === '1'
+        if (asyncMode) return send(res, 202, jobs.enqueue('journal_export', { kind: 'journal', root: exportBase, dbFile, namespace, journalFile, dir: nextExportDir(exportBase) }))
+        return send(res, 200, exportJournal({ root: exportBase, dbFile, namespace, journalFile, dir: nextExportDir(exportBase) }))
       }
       if (req.method === 'GET' && url.pathname === '/namespaces') {
         let namespaces = ['default']

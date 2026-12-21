@@ -22,6 +22,7 @@ test('轮换主密码后新密码可读、旧密码不可读', () => {
   const result = rekeyProtocols({ file, oldSecret: 'old-secret', newSecret: 'new-secret' })
   assert.equal(result.rekeyed, 1)
   const next = new ProtocolStore(file, { namespace: 'x', secret: 'new-secret' })
+  assert.match(next.get(next.list()[0].id).body, /^v2:/)
   const req = next.request({ title: '发布' })
   next.decide(req.id, true)
   assert.equal(next.read(req.id).body, '秘密步骤')

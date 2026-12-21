@@ -1,18 +1,37 @@
-node_modules/
-*.log
-*.tmp
-.DS_Store
-.env
-.env.*
-*.db
-*.db-wal
-*.db-shm
-*.jsonl
-dist/
-coverage/
+# Python / local runtime
 __pycache__/
 *.pyc
-*.tgz
-*.tar.gz
-adapter/
-data/
+.venv/
+venv/
+
+# LoRA Studio local data (kept out of GitHub; runtime recreates them)
+lora-studio/runs/
+lora-studio/__pycache__/
+lora-studio/server.pid
+lora-studio/server.*.log
+lora-studio/presets.json
+lora-studio/_check.js
+lora-studio/_i18ncheck.cjs
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Internal review dumps from the 9B experiments (not part of the publishable tree)
+gt-review/
+lead-review/
+review_lead_9b_data/
+review_lead_9b_eval/
+review_lead_wake/
+review_linghang_9b_data/
+review_yunlong/
+v4-distill-review/
+linghang-wake-review/
+huilong-nautilus-verify/
+v4-wake-review/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -4,7 +4,9 @@ import { createHash } from 'node:crypto'
 import { isEvalLike, hasSecret } from './safety.js'
 
 const FORBIDDEN_PROVENANCE = new Set(['claude-output', 'anthropic-output', 'teacher:claude'])
+const FORBIDDEN_CARD_AUTHORS = new Set(['claude', 'anthropic', 'unknown'])
 function forbidden(record) { return FORBIDDEN_PROVENANCE.has(String(record?.meta?.provenance ?? record?.provenance ?? '')) }
+function cardForbidden(card) { return FORBIDDEN_CARD_AUTHORS.has(String(card?.cardAuthor ?? 'template')) }
 
 function readJsonl(file) {
   if (!fs.existsSync(file)) return []
@@ -65,7 +67,7 @@ export function buildDistillSet({ exportDir, outDir, holdout = 0.15 }) {
   const methods = readJsonl(path.join(exportDir, 'method-cards.jsonl'))
   const antis = readJsonl(path.join(exportDir, 'anti-cards.jsonl'))
 
-  const rejected = { evalLike: 0, secret: 0, forbiddenProvenance: 0 }
+  const rejected = { evalLike: 0, secret: 0, forbiddenProvenance: 0, cardProvenance: 0 }
   const cleanMemory = sft.filter((r) => {
     if (forbidden(r)) { rejected.forbiddenProvenance++; return false }
     const blob = messageText(r)
@@ -96,19 +98,22 @@ export function buildDistillSet({ exportDir, outDir, holdout = 0.15 }) {
   }
 
   const holdoutSessions = new Set(agentEval.map((r) => r.session))
+  const holdoutCardIds = []
   const cardTrain = []
   const cardEval = []
   for (const card of methods) {
+    if (cardForbidden(card)) { rejected.cardProvenance++; continue }
     const record = cardToSft(card)
     const evidence = card.evidence ?? []
-    const inEval = evidence.length > 0 && evidence.every((s) => holdoutSessions.has(s))
-    ;(inEval ? cardEval : cardTrain).push(record)
+    const inEval = evidence.length > 0 && evidence.some((s) => holdoutSessions.has(s))
+    if (inEval) { cardEval.push(record); holdoutCardIds.push(card.id) } else cardTrain.push(record)
   }
   for (const card of antis) {
+    if (cardForbidden(card)) { rejected.cardProvenance++; continue }
     const record = cardToSft(card)
     const evidence = card.evidence ?? []
-    const inEval = evidence.length > 0 && evidence.every((s) => holdoutSessions.has(s))
-    ;(inEval ? cardEval : cardTrain).push(record)
+    const inEval = evidence.length > 0 && evidence.some((s) => holdoutSessions.has(s))
+    if (inEval) { cardEval.push(record); holdoutCardIds.push(card.id) } else cardTrain.push(record)
   }
 
   const train = dedupe([...memoryTrain, ...agentTrain, ...cardTrain])
@@ -116,7 +121,15 @@ export function buildDistillSet({ exportDir, outDir, holdout = 0.15 }) {
   fs.mkdirSync(outDir, { recursive: true })
   const write = (name, rows) => fs.writeFileSync(path.join(outDir, name), rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''))
   write('train.jsonl', train)
+  const trainSha = createHash('sha256').update(fs.readFileSync(path.join(outDir, 'train.jsonl'))).digest('hex')
+  fs.writeFileSync(path.join(outDir, 'train.sha256'), trainSha + '  train.jsonl\n')
   write('eval.jsonl', evalSet)
+  write('holdout.jsonl', evalSet)
+  const holdoutRaw = fs.readFileSync(path.join(outDir, 'holdout.jsonl'))
+  const holdoutSha = createHash('sha256').update(holdoutRaw).digest('hex')
+  const holdoutFrozenAt = new Date().toISOString()
+  fs.writeFileSync(path.join(outDir, 'holdout.sha256'), holdoutSha + '  holdout.jsonl\n')
+  fs.writeFileSync(path.join(outDir, 'holdout.meta.json'), JSON.stringify({ version: 1, file: 'holdout.jsonl', sha256: holdoutSha, count: evalSet.length, holdoutRatio: holdout, frozenAt: holdoutFrozenAt, rule: 'sha1(key)%%10000 < ratio*10000；训练脚本禁止读取 holdout.jsonl / eval.jsonl', holdoutSessions: [...holdoutSessions], holdoutCardIds, splitKeys: evalSet.map((r) => hash(r.messages?.find((m) => m.role === 'user')?.content ?? messageText(r))) }, null, 2) + '\n')
   const manifest = {
     version: 1,
     exportDir,
@@ -135,6 +148,8 @@ export function buildDistillSet({ exportDir, outDir, holdout = 0.15 }) {
       cardEval: cardEval.length,
     },
     rejected,
+    holdout: { file: 'holdout.jsonl', sha256: holdoutSha, count: evalSet.length, frozenAt: holdoutFrozenAt },
+    train: { file: 'train.jsonl', sha256: trainSha },
     estimatedTrainTokens: train.reduce((n, r) => n + Math.ceil(messageText(r).length / 2), 0),
     createdAt: new Date().toISOString(),
   }
@@ -146,6 +161,28 @@ export function buildDistillSet({ exportDir, outDir, holdout = 0.15 }) {
 export function buildPreferenceSet({ exportDir, outDir }) {
   const methods = readJsonl(path.join(exportDir, 'method-cards.jsonl'))
   const antis = readJsonl(path.join(exportDir, 'anti-cards.jsonl'))
+  // 优先读 buildDistillSet 冻结的 holdout.meta.json；没有时按同一规则重算 holdout sessions（默认 0.15）
+  let holdoutSessions = new Set()
+  let holdoutCardIds = new Set()
+  let metaFound = false
+  try {
+    const meta = JSON.parse(fs.readFileSync(path.join(outDir, 'holdout.meta.json'), 'utf8'))
+    holdoutSessions = new Set(meta.holdoutSessions ?? [])
+    holdoutCardIds = new Set(meta.holdoutCardIds ?? [])
+    metaFound = true
+  } catch {}
+  if (!metaFound) {
+    let ratio = 0.15
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8'))
+      if (Number.isFinite(manifest.holdout)) ratio = manifest.holdout
+    } catch {}
+    for (const record of readJsonl(path.join(exportDir, 'agent-sft.jsonl'))) {
+      const session = record.session ?? messageText(record)
+      if (isHoldout(session, ratio)) holdoutSessions.add(session)
+    }
+  }
+  const inHoldout = (card) => holdoutCardIds.has(card.id) || ((card.evidence ?? []).length > 0 && card.evidence.some((s) => holdoutSessions.has(s)))
   const antiByTask = new Map()
   for (const card of antis) {
     const key = String(card.title ?? '').replace(/^Avoid:\s*/i, '').trim().toLowerCase()
@@ -153,12 +190,17 @@ export function buildPreferenceSet({ exportDir, outDir }) {
     antiByTask.get(key).push(card)
   }
   const pairs = []
+  let skippedHoldout = 0
   for (const method of methods) {
+    if (cardForbidden(method)) continue
+    if (inHoldout(method)) { skippedHoldout += 1; continue }
     const key = String(method.title ?? '').trim().toLowerCase()
     const anti = antiByTask.get(key)
     if (!anti || anti.length === 0) continue
     const chosen = (method.steps ?? []).map((s, i) => `${i + 1}. ${s.tool}(${s.args}) -> ${s.status}`).join('\n')
     for (const card of anti) {
+      if (cardForbidden(card)) continue
+      if (inHoldout(card)) { skippedHoldout += 1; continue }
       const step = card.failedStep ?? {}
       const rejected = `Avoid ${step.tool}(${step.args}) -> ${step.status}. ${card.lesson || ''}`.trim()
       pairs.push({
@@ -171,7 +213,9 @@ export function buildPreferenceSet({ exportDir, outDir }) {
   }
   fs.mkdirSync(outDir, { recursive: true })
   fs.writeFileSync(path.join(outDir, 'preference.jsonl'), pairs.map((p) => JSON.stringify(p)).join('\n') + (pairs.length ? '\n' : ''))
-  return { pairs: pairs.length, out: path.join(outDir, 'preference.jsonl') }
+  const prefSha = createHash('sha256').update(fs.readFileSync(path.join(outDir, 'preference.jsonl'))).digest('hex')
+  fs.writeFileSync(path.join(outDir, 'preference.sha256'), prefSha + '  preference.jsonl\n')
+  return { pairs: pairs.length, out: path.join(outDir, 'preference.jsonl'), sha256: prefSha, skippedHoldout, holdout: { sessions: holdoutSessions.size, cards: holdoutCardIds.size } }
 }
 
 export function latestExport(root) {

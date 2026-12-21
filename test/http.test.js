@@ -7,7 +7,7 @@ import { createHttpServer } from '../src/http/server.js'
 
 async function start(options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'naut-http-'))
-  const server = createHttpServer({ dbFile: path.join(dir, 'db.sqlite'), token: options.token, defaultNamespace: 'default', protocolSecret: options.protocolSecret })
+  const server = createHttpServer({ dbFile: path.join(dir, 'db.sqlite'), token: options.token, defaultNamespace: 'default', protocolSecret: options.protocolSecret, governorEnforce: options.governorEnforce, governorOptions: options.governorOptions })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = 'http://127.0.0.1:' + server.address().port
   return { server, base, close: () => new Promise((resolve) => server.close(resolve)) }
@@ -181,5 +181,59 @@ test('HTTP：policy check', async () => {
     assert.equal(stop.body.stop, true)
     const delegate = await json(await fetch(s.base + '/policy/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hasRules: true, modules: 12, task: '大规模并行' }) }))
     assert.equal(delegate.body.delegate, true)
+  } finally { await s.close() }
+})
+
+
+test('HTTP 硬治理：预算耗尽返回 429', async () => {
+  const s = await start({ governorEnforce: true, governorOptions: { toolBudget: 1, timeBudgetMs: 60000 } })
+  try {
+    const a = await json(await fetch(s.base + '/memory/save', { method: 'POST', headers: { 'content-type': 'application/json', 'x-nautilus-session': 'g' }, body: JSON.stringify({ text: '预算测试', source: 'user' }) }))
+    assert.equal(a.status, 200)
+    const b = await json(await fetch(s.base + '/memory/stats', { headers: { 'x-nautilus-session': 'g' } }))
+    assert.equal(b.status, 429)
+    assert.equal(b.body.error, 'governor budget exceeded')
+  } finally { await s.close() }
+})
+
+test('HTTP 异步导出任务：返回 jobId，轮询 /jobs/:id 完成', async () => {
+  const s = await start()
+  try {
+    await fetch(s.base + '/memory/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'HTTP 异步导出事实', source: 'user' }) })
+    const r = await json(await fetch(s.base + '/memory/export?async=1', { method: 'POST' }))
+    assert.equal(r.status, 202)
+    assert.match(r.body.id, /^job-/)
+    let job = r.body
+    for (let i = 0; i < 100 && job.status !== 'done' && job.status !== 'failed'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      job = (await json(await fetch(s.base + '/jobs/' + r.body.id))).body
+    }
+    assert.equal(job.status, 'done')
+    assert.ok(job.result.facts >= 1)
+    assert.ok(fs.existsSync(path.join(job.result.dir, 'facts.jsonl')))
+    assert.ok(fs.existsSync(path.join(job.result.dir, 'report.json')))
+    const list = await json(await fetch(s.base + '/jobs'))
+    assert.ok(list.body.jobs.some((j) => j.id === r.body.id))
+  } finally { await s.close() }
+})
+
+test('HTTP 并发异步导出：24 个 job 全部完成且目录不重复，不阻塞写入', async () => {
+  const s = await start()
+  try {
+    await Promise.all(Array.from({ length: 8 }, (_, i) => fetch(s.base + '/memory/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: '并发种子 ' + i, source: 'user' }) })))
+    const jobs = await Promise.all(Array.from({ length: 12 }, () => fetch(s.base + '/memory/export?async=1', { method: 'POST' }).then((r) => r.json())))
+    const saves = Array.from({ length: 20 }, (_, i) => fetch(s.base + '/memory/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: '并发写入 ' + i, source: 'user' }) }))
+    const done = new Map()
+    await Promise.all(saves)
+    for (let round = 0; round < 100 && done.size < jobs.length; round += 1) {
+      await new Promise((r) => setTimeout(r, 100))
+      const states = await Promise.all(jobs.filter((j) => !done.has(j.id)).map((j) => fetch(s.base + '/jobs/' + j.id).then((r) => r.json())))
+      for (const j of states) {
+        assert.notEqual(j.status, 'failed', j.error)
+        if (j.status === 'done') done.set(j.id, j)
+      }
+    }
+    assert.equal(done.size, jobs.length)
+    assert.equal(new Set([...done.values()].map((j) => j.result.dir)).size, jobs.length)
   } finally { await s.close() }
 })

@@ -36,6 +36,7 @@
 ## Phase 3 — 协作与治理
 
 - [x] 群聊/多 agent 消息（SQLite）；
+- [x] 跨平台空闲强制唤醒：message seq + agent registry + 持久游标 + wake_jobs（唯一键/租约/attempts/退避）+ `wake_next/ack/status` + HTTP 长轮询 + `nautilus-wake` adapter CLI（`@all`/【协作邀请】触发；MCP 不能直推 → 平台 adapter 契约）；
 - [x] 任务方案投票（覆盖票、namespace 隔离）；
 - [x] 受保护协议（approval + 审计，正文仅审批后可读）；
 - [x] 协议正文 AES-256-GCM 加密（`NAUTILUS_PROTOCOL_SECRET`）；

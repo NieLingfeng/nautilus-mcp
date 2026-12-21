@@ -6,8 +6,8 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import readline from 'node:readline'
 
-function start(root) {
-  const child = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'bin', 'nautilus-mcp.js'), '--root', root], { stdio: ['pipe', 'pipe', 'pipe'] })
+function start(root, extraArgs = [], env = {}) {
+  const child = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'bin', 'nautilus-mcp.js'), '--root', root, ...extraArgs], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ...env } })
   const lines = []
   const waiters = []
   const rl = readline.createInterface({ input: child.stdout })
@@ -91,5 +91,77 @@ test('MCP：两次 memory_export 不覆盖同一目录', async () => {
     const db = JSON.parse(b.result.content[0].text).dir
     assert.notEqual(da, db)
     assert.ok(fs.existsSync(path.join(da, 'report.json')))
+  } finally { s.close() }
+})
+
+
+test('MCP tool profile: lean 只暴露 6 个工具', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'naut-mcp-'))
+  const s = start(root, ['--tool-profile', 'lean'])
+  try {
+    const list = await s.request({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+    assert.equal(list.result.tools.length, 6)
+    const blocked = await s.request({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'protocol_list', arguments: {} } })
+    assert.equal(blocked.error.code, -32602)
+  } finally { s.close() }
+})
+
+test('MCP 硬治理：预算耗尽后拒绝工具调用', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'naut-mcp-'))
+  const s = start(root, ['--enforce-governor'], { NAUTILUS_TOOL_BUDGET: '1' })
+  try {
+    const a = await s.request({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'memory_save', arguments: { text: '预算测试', source: 'user', session: 's' } } })
+    assert.equal(a.result.isError, undefined)
+    const b = await s.request({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'memory_recall', arguments: { query: '预算', session: 's' } } })
+    assert.equal(b.result.isError, true)
+    assert.match(b.result.content[0].text, /governor budget exceeded/)
+  } finally { s.close() }
+})
+
+test('MCP tool profile: default 暴露 23 个工具（含 collab wake 4 件套）', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'naut-mcp-'))
+  const s = start(root, ['--tool-profile', 'default'])
+  try {
+    const list = await s.request({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+    assert.equal(list.result.tools.length, 23)
+    assert.ok(list.result.tools.some((t) => t.name === 'collab_register'))
+    assert.ok(list.result.tools.some((t) => t.name === 'wake_next'))
+    assert.ok(list.result.tools.some((t) => t.name === 'wake_ack'))
+    assert.ok(list.result.tools.some((t) => t.name === 'wake_status'))
+  } finally { s.close() }
+})
+
+test('MCP 异步导出：memory_export async=true 走后台任务并可查询进度', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'naut-mcp-'))
+  const s = start(root)
+  try {
+    await s.request({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'memory_save', arguments: { text: '异步导出事实', source: 'user' } } })
+    const ex = await s.request({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'memory_export', arguments: { async: true } } })
+    const job0 = JSON.parse(ex.result.content[0].text)
+    assert.match(job0.id, /^job-/)
+    let job = job0
+    for (let i = 0; i < 100 && job.status !== 'done' && job.status !== 'failed'; i += 1) {
+      await new Promise((r) => setTimeout(r, 40))
+      const st = await s.request({ jsonrpc: '2.0', id: 100 + i, method: 'tools/call', params: { name: 'job_status', arguments: { id: job0.id } } })
+      job = JSON.parse(st.result.content[0].text)
+    }
+    assert.equal(job.status, 'done')
+    assert.ok(job.result.facts >= 1)
+    assert.ok(fs.existsSync(path.join(job.result.dir, 'facts.jsonl')))
+    assert.ok(fs.existsSync(path.join(job.result.dir, 'report.json')))
+    const list = await s.request({ jsonrpc: '2.0', id: 400, method: 'tools/call', params: { name: 'job_list', arguments: {} } })
+    const jobs = JSON.parse(list.result.content[0].text).jobs
+    assert.ok(jobs.some((j) => j.id === job0.id))
+  } finally { s.close() }
+})
+
+test('MCP tool profile: full 暴露 32 个工具（含 job_status/job_list）', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'naut-mcp-'))
+  const s = start(root, ['--tool-profile', 'full'])
+  try {
+    const list = await s.request({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+    assert.equal(list.result.tools.length, 32)
+    assert.ok(list.result.tools.some((t) => t.name === 'job_status'))
+    assert.ok(list.result.tools.some((t) => t.name === 'job_list'))
   } finally { s.close() }
 })

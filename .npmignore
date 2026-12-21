@@ -1,0 +1,26 @@
+# Local runtime data (never ship adapters, logs or temp test files in the npm package)
+lora-studio/runs/
+lora-studio/__pycache__/
+**/__pycache__/
+**/*.pyc
+lora-studio/server.pid
+lora-studio/server.*.log
+lora-studio/_check.js
+lora-studio/_i18ncheck.cjs
+lora-studio/_i18ncheck.js
+lora-studio/presets.json
+lora-studio/datasets/unit-test-*
+lora-studio/datasets/demo-mini/
+# Internal review / experiment dumps
+gt-review/
+lead-review/
+review_lead_9b_data/
+review_lead_9b_eval/
+review_lead_wake/
+review_linghang_9b_data/
+review_yunlong/
+v4-distill-review/
+linghang-wake-review/
+huilong-nautilus-verify/
+v4-wake-review/
+node_modules/

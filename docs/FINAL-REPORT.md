@@ -1,3 +1,5 @@
+> 历史归档：本文件记录 0.6–0.10 阶段的验证；工具数量/模型名/测试数以当前 README、CHANGELOG（0.11.0-rc.2）为准。
+
 # Nautilus 跨框架版：最终实验与能力报告
 
 日期：2026-12-12  
@@ -22,6 +24,8 @@
 | 测试 | ✅ | **62/62** |
 
 ## 2. 蒸馏实验（135M CPU 冒烟）
+
+**先说最难看的：事实 SFT 的 holdout 是 0/10，只证明记住了训练绑定，不证明泛化。真正有信号的是行为三步序列与 anti-card。**
 
 | 实验 | 结果 | 结论 |
 | --- | --- | --- |
@@ -63,6 +67,14 @@ python distill/train_qlora.py --model HuggingFaceTB/SmolLM2-135M-Instruct \
 python distill/eval_qa.py --model <base> --adapter ./adapter --eval ./data/eval.jsonl --out eval.json
 ```
 
+## 6.0 安全与治理（v0.10.0）
+
+- 协议密文 v2：per-namespace key + AAD（namespace+protocolId）+ 12 字节随机 nonce；
+- rekey 是全量重加密（新 salt/base key），不是 KEK 轮换；
+- `--enforce-governor`：Nautilus 代理调用超预算返回 429/isError；
+- MCP `--tool-profile lean|default|full`；
+- SQLite/WAL 单写者边界；多租户需 PostgreSQL/服务队列。
+
 ## 6. 生产建议
 
 - 事实/偏好：优先 RAG + `memory_context`，不要指望 135M 记住；
@@ -72,11 +84,11 @@ python distill/eval_qa.py --model <base> --adapter ./adapter --eval ./data/eval.
 
 ## 7. 包内容
 
-发布目录：`/sdcard/dsh/release/nautilus-mcp-0.8.0/`
+发布目录：`/sdcard/dsh/release/nautilus-mcp-0.10.0/`
 
-- `nautilus-mcp-0.8.0.tgz`
-- `nautilus-mcp-0.8.0-src.tar.gz`
-- `nautilus-mcp-0.8.0.zip`
+- `nautilus-mcp-0.10.0.tgz`
+- `nautilus-mcp-0.10.0-src.tar.gz`
+- `nautilus-mcp-0.10.0.zip`
 - `SHA256SUMS`
 - `docs/`、`distill/`、`examples/`
 

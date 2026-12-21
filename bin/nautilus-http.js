@@ -11,7 +11,8 @@ const port = Number(get('port', process.env.NAUTILUS_PORT ?? '8787'))
 const token = get('token', process.env.NAUTILUS_TOKEN ?? '')
 const defaultNamespace = get('namespace', process.env.NAUTILUS_NAMESPACE ?? 'default')
 const protocolSecret = get('protocol-secret', process.env.NAUTILUS_PROTOCOL_SECRET ?? '')
-const server = createHttpServer({ dbFile: path.resolve(dbFile), token, defaultNamespace, protocolSecret: protocolSecret === '' ? undefined : protocolSecret })
+const governorEnforce = args.includes('--enforce-governor') || process.env.NAUTILUS_GOVERNOR_ENFORCE === '1'
+const server = createHttpServer({ dbFile: path.resolve(dbFile), token, defaultNamespace, protocolSecret: protocolSecret === '' ? undefined : protocolSecret, governorEnforce })
 server.listen(port, '127.0.0.1', () => {
   const address = server.address()
   console.log(JSON.stringify({ ok: true, url: `http://127.0.0.1:${typeof address === 'object' && address ? address.port : port}`, db: path.resolve(dbFile), namespace: defaultNamespace }))

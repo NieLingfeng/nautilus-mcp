@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { randomBytes, scryptSync, createCipheriv } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import { ProtocolStore } from '../src/core/protocol.js'
@@ -63,4 +64,49 @@ test('协议正文加密：正确/错误/缺失主密码', () => {
   none.decide(r3.id, true)
   assert.throws(() => none.read(r3.id), /master secret required/)
   none.close()
+})
+
+test('v2 加密：AAD 绑定条目，拼接密文会被拒绝', () => {
+  const p = new ProtocolStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'naut-proto-')), 'p.db'), { namespace: 'p', secret: 's' })
+  const a = p.create({ title: 'a', body: 'secret-a' })
+  const b = p.create({ title: 'b', body: 'secret-b' })
+  const rawA = p.db.prepare('SELECT body FROM protocols WHERE id = ?').get(a.id)
+  const rawB = p.db.prepare('SELECT body FROM protocols WHERE id = ?').get(b.id)
+  assert.match(rawA.body, /^v2:/)
+  const req = p.request({ protocolId: a.id }); p.decide(req.id, true)
+  assert.equal(p.read(req.id).body, 'secret-a')
+  p.db.prepare('UPDATE protocols SET body = ? WHERE id = ?').run(rawB.body, a.id)
+  assert.throws(() => p.read(req.id), /invalid master secret/)
+  p.close()
+})
+
+test('v2 加密：跨 namespace 拼接会被拒绝', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'naut-proto-'))
+  const file = path.join(dir, 'p.db')
+  const a = new ProtocolStore(file, { namespace: 'a', secret: 's' })
+  const b = new ProtocolStore(file, { namespace: 'b', secret: 's' })
+  const pa = a.create({ title: 'same', body: 'secret-a' })
+  const pb = b.create({ title: 'same', body: 'secret-b' })
+  const req = a.request({ protocolId: pa.id }); a.decide(req.id, true)
+  const bodyB = b.get(pb.id).body
+  a.db.prepare('UPDATE protocols SET body = ? WHERE id = ?').run(bodyB, pa.id)
+  assert.throws(() => a.read(req.id), /invalid master secret/)
+  a.close(); b.close()
+})
+
+test('legacy v1 密文仍可只读解密', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'naut-proto-'))
+  const file = path.join(dir, 'p.db')
+  const p = new ProtocolStore(file, { namespace: 'p', secret: 's' })
+  const salt = p.db.prepare("SELECT value FROM protocol_meta WHERE key = 'salt'").get().value
+  const baseKey = scryptSync('s', Buffer.from(salt, 'hex'), 32)
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', baseKey, iv)
+  const ciphertext = Buffer.concat([cipher.update('legacy-body', 'utf8'), cipher.final()])
+  const body = [iv.toString('base64'), cipher.getAuthTag().toString('base64'), ciphertext.toString('base64')].join('.')
+  p.db.prepare('INSERT INTO protocols (id, namespace, title, body, keys, encrypted, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('legacy1', 'p', 'legacy', body, '[]', 1, Date.now(), Date.now())
+  const req = p.request({ protocolId: 'legacy1' }); p.decide(req.id, true)
+  assert.equal(p.read(req.id).body, 'legacy-body')
+  p.close()
 })

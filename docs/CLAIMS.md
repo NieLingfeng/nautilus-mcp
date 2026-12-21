@@ -2,6 +2,11 @@
 
 > 原则：只写有测试或实验记录支撑的话。营销可以夸张，但不能说反事实。
 
+## 先看最难看的
+
+事实 SFT 的 holdout 是 **0/10**：只证明记住了训练绑定，不证明泛化。
+真正有信号的是行为三步序列（holdout 12/12 覆盖）和 anti-card（holdout 4/4 覆盖）。
+
 ## ✅ 可以发布（有证据）
 
 | 话术 | 证据 |
@@ -12,7 +17,7 @@
 | “一次导出 facts / sft / trajectories / agent-sft / method-cards / anti-cards / report” | 安装包实测 7 文件 |
 | “method-card + 路径复现能泛化到未见模块” | 行为 holdout **12/12** 覆盖三步序列；加 stop 后 m20–m23 exact 4/4 |
 | “anti-card 避坑规则也能蒸馏” | seen 8/8、holdout m12–m15 4/4 覆盖教训句 |
-| “DPO 能提升困难偏好对” | 120 步 DPO：held-out preference 3/4 → **4/4**，train 8/8 |
+| “DPO 管线能跑通” | 120 步 DPO：held-out 3/4 → 4/4，但只有 **4 对**，属于 pipeline smoke test，不是效果结论 |
 | “用户自有事实可以 SFT 进小模型” | 135M：base 0/20 → adapter 10/20 精确 |
 | “评测不泄漏” | 事实 holdout 0/10 |
 | “协议加密 / 审批 / 审计” | AES-256-GCM 测试、request/approve/read 测试 |

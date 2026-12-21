@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { openDatabase, execWithRetry, isBusyError, sleepSync } from './sqlite-open.js'
 import { normalizeRecord, tokenize, TIER_RANK, TIERS } from './store.js'
 
 const SCHEMA = `
@@ -50,10 +50,8 @@ export class SqliteStore {
     this.namespace = String(options.namespace ?? 'default')
     this.file = file
     fs.mkdirSync(path.dirname(file), { recursive: true })
-    this.db = new DatabaseSync(file)
-    this.db.exec('PRAGMA journal_mode=WAL')
-    this.db.exec('PRAGMA synchronous=NORMAL')
-    this.db.exec(SCHEMA)
+    this.db = openDatabase(file)
+    execWithRetry(this.db, SCHEMA)
   }
 
   close() { this.db.close() }
@@ -62,17 +60,32 @@ export class SqliteStore {
     const record = normalizeRecord(input)
     if (record === undefined) throw new Error('text is required')
     const key = record.text.replace(/\s+/g, ' ')
-    const existing = this.db.prepare('SELECT * FROM memories WHERE namespace = ? AND text_key = ?').get(this.namespace, key)
-    if (existing !== undefined) return { duplicate: true, record: rowToRecord(existing) }
-    this.db.prepare(`INSERT INTO memories (id, namespace, layer, kind, text, text_key, tags, entities, confidence, source, verified, tier, evidence_refs, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-      record.id, this.namespace, record.layer, record.kind, record.text, key,
-      JSON.stringify(record.tags), JSON.stringify(record.entities),
-      record.confidence ?? null, record.source ?? null,
-      record.verified === undefined ? null : record.verified ? 1 : 0,
-      record.tier, JSON.stringify(record.evidenceRefs), record.createdAt, record.updatedAt,
-    )
-    return { duplicate: false, record }
+    let lastError
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const existing = this.db.prepare('SELECT * FROM memories WHERE namespace = ? AND text_key = ?').get(this.namespace, key)
+      if (existing !== undefined) return { duplicate: true, record: rowToRecord(existing) }
+      try {
+        this.db.prepare(`INSERT INTO memories (id, namespace, layer, kind, text, text_key, tags, entities, confidence, source, verified, tier, evidence_refs, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+          record.id, this.namespace, record.layer, record.kind, record.text, key,
+          JSON.stringify(record.tags), JSON.stringify(record.entities),
+          record.confidence ?? null, record.source ?? null,
+          record.verified === undefined ? null : record.verified ? 1 : 0,
+          record.tier, JSON.stringify(record.evidenceRefs), record.createdAt, record.updatedAt,
+        )
+        return { duplicate: false, record }
+      } catch (error) {
+        lastError = error
+        if (String(error?.message ?? '').includes('UNIQUE')) {
+          const again = this.db.prepare('SELECT * FROM memories WHERE namespace = ? AND text_key = ?').get(this.namespace, key)
+          if (again !== undefined) return { duplicate: true, record: rowToRecord(again) }
+          throw error
+        }
+        if (!isBusyError(error)) throw error
+        sleepSync(Math.min(150, 15 + attempt * 5))
+      }
+    }
+    throw lastError
   }
 
   get(id) {

@@ -5,6 +5,9 @@ Nautilus started as a DSH plugin; this repo extracts the useful part — **verif
 core library and an MCP server that any MCP-capable client can use (Claude Code, Claude Desktop, Cursor,
 Cline, Continue, custom agents).
 
+> 语言：**简体中文** | [English](README.en.md)  
+> LoRA Studio 文档：[中文](docs/LORA-STUDIO.md) · [English](docs/LORA-STUDIO.en.md)
+
 ## Why
 
 LLMs forget between sessions. Nautilus remembers **verified** facts/preferences/rules and keeps guesses out:
@@ -25,11 +28,14 @@ node bin/nautilus-mcp.js --root ~/.nautilus --db ~/.nautilus/nautilus.db --names
 # HTTP API（可选）
 node bin/nautilus-http.js --db ~/.nautilus/nautilus.db --port 8787 --token secret --protocol-secret "your-master-secret"
 
+# LoRA 微调工作台（本地网页，v0.12.0；需自备 Python + torch/transformers/peft）
+nautilus-lora --open
+
 # 打印 MCP 客户端配置
 node bin/nautilus-config.js --root ~/.nautilus
 ```
 
-HTTP 端点：`POST /memory/save|recall|search|verify`、`GET /memory/stats`、`DELETE /memory/:id`、`POST /context`、`POST /group/post`、`GET /group/read`、`POST /plan/create|vote`、`GET /plan/:id`、`POST /protocol/create|request|decide|read`、`GET /protocol/list|requests`、`POST /governor/tick|reset`、`GET /governor/status`、`POST /memory/export`、`GET /memory/list`、`POST /journal/log`、`GET /journal/list`、`POST /journal/export`、`POST /policy/check`、`GET /health`；
+HTTP 端点：`POST /memory/save|recall|search|verify`、`GET /memory/stats`、`DELETE /memory/:id`、`POST /context`、`POST /group/post`、`GET /group/read`、`POST /plan/create|vote`、`GET /plan/:id`、`POST /protocol/create|request|decide|read`、`GET /protocol/list|requests`、`POST /governor/tick|reset`、`GET /governor/status`、`POST /memory/export`（`?async=1` 返回 202+jobId）、`GET /jobs`、`GET /jobs/:id`、`GET /memory/list`、`POST /journal/log`、`GET /journal/list`、`POST /journal/export`（`?async=1`）、`POST /policy/check`、`GET /health`；
 namespace 用 `x-nautilus-namespace` 头或 `?namespace=`；token 用 `Authorization: Bearer` 或 `x-nautilus-token`。
 
 ### Claude Code
@@ -66,6 +72,7 @@ Paste into the client's `mcpServers` config:
 | `memory_export` | 导出 facts.jsonl / sft.jsonl 到 `<root>/exports/<ts>/` |
 | MCP resources | `nautilus://memory/<id>` 只读暴露 verified 记忆 |
 | `group_post` / `group_read` | 跨框架群聊（房间、作者、证据） |
+| `collab_register` / `wake_next` / `wake_ack` / `wake_status` | **跨平台空闲强制唤醒**：注册 agent（platform+session+state）、租约领 wake job、ack、看队列；用户 @all 或【协作邀请】自动入队；详见 [docs/COLLAB-WAKE.md](docs/COLLAB-WAKE.md) |
 | `plan_create` / `plan_vote` / `plan_read` | 任务方案投票（同一 voter 覆盖旧票） |
 | `protocol_*` | 受保护协议：列表只看标题，正文需 request + approve 才能读；设置 `NAUTILUS_PROTOCOL_SECRET` 后正文 AES-256-GCM 加密 |
 | `governor_tick` / `governor_status` / `governor_reset` | 工具/墙钟预算；超预算返回 converge/stopped |
@@ -81,6 +88,48 @@ Paste into the client's `mcpServers` config:
 - governor 状态。
 
 token 与 namespace 在页面顶部填写（存 localStorage）。
+
+## LoRA Studio — 本地微调工作台（0.12.0）
+
+v0.12.0 新增 **Nautilus LoRA Studio**：`nautilus-lora --open` 打开本地 `http://127.0.0.1:7860/`。
+界面支持简体中文 / English / 日本語 / Español，把 `distill/train_qlora.py` 的流程变成
+「模型库 → 数据体检/建集 → 预设/超参 → 验前预检 → 队列训练 → 实时日志/report → 严格评测 → 对比运行」的一站式工作台。
+
+- 自动发现本地模型（`models/`、HF cache、LM Studio、Ollama）、模型体检；
+- 数据体检（sha、重复、`####` 终答、与 holdout 防泄漏）与数据集构建器；
+- 5 个内置预设 + 自定义预设、额外 CLI 参数、命令预览、配方导入导出、OOM 安全降配；
+- 队列（自动接力）、运行标签、载入历史配置、对比两个 run、删除 run、下载日志/report、打开输出目录；
+- **strict holdout 评测集成**（`eval_strict.py`）、评测命令复制；
+- `nautilus-http` 的 Web 面板顶部新增「LoRA Studio ↗」入口与 `/lora` 跳转。
+
+26 项新功能、20+ 新按钮、截图与自检记录见 **[docs/LORA-STUDIO.md](docs/LORA-STUDIO.md)**。
+
+## 工具分档与硬治理
+
+```bash
+# 只暴露 6 个核心工具
+nautilus-mcp --root ~/.nautilus --tool-profile lean
+
+# 经过 Nautilus 的调用，超预算直接拒绝
+nautilus-http --db ~/.nautilus/nautilus.db --enforce-governor
+nautilus-mcp --root ~/.nautilus --enforce-governor
+```
+
+- `lean`：6 个核心工具；`default`：23 个（含 `job_status`/`job_list` 与 4 个 collab wake 工具）；`full`：32 个；
+
+## 跨平台空闲强制唤醒（collab wake）
+
+`group_post` 以「【协作邀请】」开头、或用户发 `@all` 时，nautilus-mcp 会把 wake job 写入 SQLite（`wake_jobs` 幂等/租约/重试），并给房间内状态为 idle/offline 的已注册 agents 入队。
+MCP server 不能直接给空闲会话注入 turn，因此需要薄平台 adapter 用 `wake_next`/`wake_ack` 领取并调用该平台恢复会话的能力；Nautilus 自带 `nautilus-wake` CLI（`claude-code` 实验适配器 / `command` 通用 / `file` 测试）。被唤醒会话用 `group_read({room, agent})` 按持久 seq 游标补拉未读增量，无需轮询。
+详见 [docs/COLLAB-WAKE.md](docs/COLLAB-WAKE.md)。
+- 硬治理只覆盖经过 Nautilus 的 MCP/HTTP 调用；客户端直连外部工具仍只能靠 `policy_check` 建议。
+
+## 异步导出与并发
+
+- `memory_export` / `journal_export`：默认同步兼容；传 `async:true` 立即返回 `jobId`，在 `worker_threads` 中执行（默认并发 2、进度 0–1），`job_status({id})` / `job_list()` 或 HTTP `GET /jobs`、`GET /jobs/:id` 轮询；目录自动唯一，重复导出不覆盖。
+- 导出结果：`facts/sft/trajectories/agent-sft/method-cards/anti-cards/report.json` 七件套；任务状态：`queued/running/done/failed/cancelled`。
+- SQLite：WAL + `busy_timeout=5000`；多进程并发写测试（4 workers × 25 条）通过。
+- 9B 合法蒸馏（QLoRA/DPO、holdout 冻结哈希、anti-card 验证）：见 `distill/QLORA-9B.md`。
 
 ## 自动轨迹（Claude Code hook）
 
@@ -137,7 +186,7 @@ node bin/nautilus-rekey.js \
 
 ## Roadmap
 
-见 [ROADMAP.md](ROADMAP.md)。当前完成 Phase 0（核心库 + MCP + 迁移）、Phase 1（SQLite/WAL + namespace + HTTP API）与 Phase 2 的通用上下文层（memory_context + 框架示例）、Phase 3 的群聊/方案投票/受保护协议/governor、Phase 4 的 Web 面板（namespace/编辑/导出）、决策日志/轨迹导出、协议加密与主密码轮换、跨框架策略（完成即停/委派闸门），测试 50/50。
+见 [ROADMAP.md](ROADMAP.md)。当前完成 Phase 0（核心库 + MCP + 迁移）、Phase 1（SQLite/WAL + namespace + HTTP API）与 Phase 2 的通用上下文层（memory_context + 框架示例）、Phase 3 的群聊/方案投票/受保护协议/governor/**跨平台空闲强制唤醒（collab wake）**、Phase 4 的 Web 面板（namespace/编辑/导出）、决策日志/轨迹导出、协议加密与主密码轮换、跨框架策略（完成即停/委派闸门），测试 93/93。
 
 ## 发布与安全
 
@@ -160,19 +209,20 @@ journal hook → memory_export（七件套）
   → distill/eval_qa.py（精确匹配）
 ```
 
-小规模 CPU 实验（SmolLM2-135M，仅验证管线）：
+小规模 CPU 实验（SmolLM2-135M，仅验证管线）。
+**先说最难看的：事实记忆 holdout 是 0/10——它只证明记住了训练绑定，不证明泛化。真正有信号的是行为三步序列与 anti-card。**
 
 | 任务 | 结果 |
 | --- | --- |
 | 20 条数字代号事实 | base 0/20 → LoRA 10/20 精确，holdout 0 |
 | 随机英文词事实 | 135M 0/16（容量不足） |
 | agent 三步工具序列 | seen 8/8、**holdout 12/12 覆盖**（m12–m23 未训练） |
-| 困难偏好对 DPO | held-out preference 3/4 → **4/4**，train 8/8 |
+| 困难偏好对 DPO | held-out preference 3/4 → 4/4；**只有 4 对，属于 pipeline smoke test，不是效果结论** |
 
 ```bash
 node bin/nautilus-distill.js --export ~/.nautilus/exports/<ts> --out ./distill-data
-python distill/train_qlora.py --model Qwen/Qwen3.5-9B-Instruct --train ./distill-data/train.jsonl --out ./adapter
-python distill/eval_qa.py --model Qwen/Qwen3.5-9B-Instruct --adapter ./adapter --eval ./distill-data/eval.jsonl --out eval.json
+python distill/train_qlora.py --model Qwen/Qwen3-8B --train ./distill-data/train.jsonl --out ./adapter
+python distill/eval_qa.py --model Qwen/Qwen3-8B --adapter ./adapter --eval ./distill-data/holdout.jsonl --out eval.json
 ```
 
 结论：**方法卡/路径复现能泛化到未见模块；事实记忆取决于模型容量。135M CPU 只证明管线，9B 才是生产路径。**

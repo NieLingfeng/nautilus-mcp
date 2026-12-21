@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Node tests (96 tests)
+        run: node --test test
+      - name: LoRA Studio Python compile
+        run: python -m py_compile lora-studio/app.py lora-studio/eval_strict.py
+      - name: CLI help / version
+        run: |
+          node bin/nautilus-lora.js --help > /dev/null
+          node bin/nautilus-lora.js --version

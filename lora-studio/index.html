@@ -1,0 +1,1088 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoRA Fine-tuning Studio · Nautilus</title>
+<style>
+:root {
+  --bg: #08101b; --bg2: #0b1624; --panel: #101c2c; --panel2: #0c1725;
+  --line: #22344b; --line2: #2c4360; --text: #e8f0fb; --muted: #8ea4bf;
+  --faint: #617895; --accent: #6fe2c3; --accent-ink: #06241f; --blue: #7ba8ff;
+  --amber: #f4bd75; --red: #ff7e7e; --radius: 16px;
+  --mono: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  --sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  background: radial-gradient(1100px 480px at 85% -12%, rgba(78,143,189,.18), transparent 65%),
+              radial-gradient(900px 520px at -8% 105%, rgba(65,143,124,.13), transparent 60%), var(--bg);
+  color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .20;
+  background-image: linear-gradient(rgba(255,255,255,.028) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.028) 1px, transparent 1px);
+  background-size: 34px 34px; }
+.wrap { position: relative; max-width: 1460px; margin: 0 auto; padding: 22px 26px 34px; }
+a { color: var(--accent); text-decoration: none; }
+code { font-family: var(--mono); font-size: .9em; background: rgba(126,168,255,.09); border: 1px solid rgba(126,168,255,.13); padding: 1px 6px; border-radius: 6px; color: #cfe1ff; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.topbar { display: flex; align-items: center; gap: 15px; margin-bottom: 14px; flex-wrap: wrap; }
+.brandmark { width: 48px; height: 48px; display: grid; place-items: center; flex: 0 0 auto; font-size: 25px; border-radius: 14px; color: var(--accent);
+  border: 1px solid rgba(111,226,195,.35); background: linear-gradient(145deg, rgba(111,226,195,.12), rgba(111,226,195,.02)); box-shadow: inset 0 0 22px rgba(111,226,195,.09); }
+.eyebrow { font-family: var(--mono); font-size: 10.5px; letter-spacing: .16em; color: var(--faint); margin-bottom: 1px; }
+.brand-title { font-size: 23px; font-weight: 680; letter-spacing: .01em; line-height: 1.25; }
+.brand-sub { color: var(--muted); font-size: 12.5px; margin-top: 1px; }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; background: rgba(12,24,39,.72); border: 1px solid var(--line); color: #b8cbe3; font-size: 12px; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px rgba(111,226,195,.7); flex: 0 0 auto; }
+.chip.mono { font-family: var(--mono); font-size: 11.5px; }
+.lang-select { background: #0d1b2c; border: 1px solid var(--line2); border-radius: 999px; padding: 6px 10px; font-size: 12px; color: #c9d9eb; }
+.layout { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: 16px; align-items: start; }
+.panel { background: linear-gradient(180deg, rgba(17,31,49,.94), rgba(12,24,39,.94)); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 16px 46px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.025); overflow: hidden; }
+.panel-head { display: flex; align-items: baseline; gap: 10px; padding: 17px 22px 4px; flex-wrap: wrap; }
+.panel-title { font-size: 15.5px; font-weight: 650; letter-spacing: .01em; display: flex; align-items: center; gap: 9px; }
+.panel-title::before { content: ""; width: 4px; height: 15px; border-radius: 3px; background: var(--accent); display: inline-block; }
+.panel-caption { color: var(--faint); font-size: 11.5px; margin-left: auto; font-family: var(--mono); }
+.panel-body { padding: 12px 22px 20px; }
+.group + .group { margin-top: 15px; }
+.field-label { display: flex; align-items: center; gap: 7px; color: #c1d2e6; font-size: 12.5px; margin-bottom: 5px; font-weight: 560; letter-spacing: .015em; }
+.field-label .hint { font-weight: 400; color: var(--faint); font-size: 11.5px; }
+.input, select.input, textarea.input { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; outline: none; transition: border .15s, box-shadow .15s; font-size: 13px; }
+.input:hover { border-color: var(--line2); }
+.input:focus { border-color: rgba(111,226,195,.62); box-shadow: 0 0 0 3px rgba(111,226,195,.10); background: #0b1827; }
+.input.mono { font-family: var(--mono); font-size: 12px; }
+select.input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 28px; }
+textarea.input { resize: vertical; min-height: 90px; line-height: 1.5; }
+.field-row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.field-row > * { min-width: 0; }
+.field-row .grow { flex: 1 1 180px; }
+.row-actions { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin-top: 7px; }
+.hyper-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 11px; }
+.hyper-grid .span2 { grid-column: span 2; }
+.field-shell { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); overflow: hidden; transition: border .15s, box-shadow .15s; }
+.field-shell:focus-within { border-color: rgba(111,226,195,.62); box-shadow: 0 0 0 3px rgba(111,226,195,.10); }
+.field-shell input { border: 0; border-radius: 0; background: transparent; outline: none; width: 100%; padding: 8px 10px; color: var(--text); min-width: 0; font-family: var(--mono); font-size: 12.5px; }
+.field-shell .unit { color: var(--faint); font-family: var(--mono); font-size: 10.5px; padding-right: 9px; white-space: nowrap; }
+.field-help { color: var(--faint); font-size: 11px; margin-top: 4px; line-height: 1.45; }
+.data-box { background: rgba(8,17,29,.58); border: 1px solid var(--line); border-radius: 11px; padding: 9px 11px; margin-top: 7px; }
+.data-line { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+.data-line .strong { color: var(--text); font-weight: 580; }
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.badge.ok { color: #93efd9; border-color: rgba(111,226,195,.3); background: rgba(111,226,195,.07); }
+.badge.warn { color: var(--amber); border-color: rgba(244,189,117,.3); background: rgba(244,189,117,.07); }
+.badge.bad { color: var(--red); border-color: rgba(255,126,126,.3); background: rgba(255,126,126,.07); }
+.hash-line { font-family: var(--mono); font-size: 10.5px; color: var(--faint); overflow-wrap: anywhere; margin-top: 4px; }
+details { margin-top: 6px; } details summary { cursor: pointer; color: var(--blue); font-size: 11.5px; user-select: none; }
+.sample { margin-top: 6px; display: grid; gap: 5px; }
+.sample .role { color: var(--faint); font-family: var(--mono); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; }
+.sample .txt { color: #b9cbe0; font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; max-height: 82px; overflow: auto; border-left: 2px solid var(--line2); padding-left: 8px; }
+.note { display: flex; gap: 8px; align-items: flex-start; background: rgba(123,168,255,.055); border: 1px solid rgba(123,168,255,.13); border-radius: 10px; padding: 8px 10px; font-size: 11.5px; color: #a9bdd7; line-height: 1.55; }
+.note .mark { color: var(--blue); flex: 0 0 auto; font-weight: 700; }
+.actions { display: flex; gap: 8px; align-items: center; margin-top: 15px; flex-wrap: wrap; }
+.btn { border: 0; border-radius: 10px; padding: 9px 15px; font-weight: 600; font-size: 12.5px; cursor: pointer; transition: transform .1s, filter .15s, opacity .15s; white-space: nowrap; line-height: 1.2; }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .36; cursor: not-allowed; }
+.btn-primary { color: var(--accent-ink); background: linear-gradient(180deg, #82eed5, #64d2b7); box-shadow: 0 8px 24px rgba(80,212,183,.16); }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.07); }
+.btn-ghost { color: #c3d3e8; background: rgba(18,34,53,.85); border: 1px solid var(--line2); }
+.btn-ghost:hover:not(:disabled) { background: rgba(30,50,73,.95); }
+.btn-danger { color: #ffc6c6; background: rgba(230,91,91,.15); border: 1px solid rgba(255,126,126,.3); }
+.btn-danger:hover:not(:disabled) { background: rgba(230,91,91,.24); }
+.btn-small { padding: 5px 9px; font-size: 11px; border-radius: 7px; }
+.btn-tiny { padding: 3px 7px; font-size: 10.5px; border-radius: 6px; border: 1px solid var(--line2); background: rgba(18,34,53,.8); color: #b8cbe1; cursor: pointer; }
+.btn-tiny:hover { background: rgba(30,50,73,.95); }
+.btn-tiny.danger { color: #ffc1c1; border-color: rgba(255,126,126,.25); }
+.form-error { display: none; margin-top: 10px; color: #ffc0c0; background: rgba(255,100,100,.08); border: 1px solid rgba(255,126,126,.27); border-radius: 10px; padding: 8px 10px; font-size: 12px; overflow-wrap: anywhere; }
+.form-error.show { display: block; }
+.preset-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+.preset-row select { flex: 1 1 170px; }
+.cmd-preview { background: #060d17; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-family: var(--mono); font-size: 10.5px; line-height: 1.55; color: #9fb8d2; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 110px; overflow: auto; margin-top: 7px; }
+.monitor { display: flex; flex-direction: column; }
+.status-row { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; flex-wrap: wrap; }
+.state-pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 11.5px; color: var(--muted); background: rgba(8,16,27,.45); white-space: nowrap; }
+.state-pill .sdot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: 0 0 auto; }
+.state-pill.running { color: #9eeedb; border-color: rgba(111,226,195,.35); } .state-pill.running .sdot { background: var(--accent); box-shadow: 0 0 9px rgba(111,226,195,.8); animation: pulse 1.3s infinite; }
+.state-pill.done { color: #9eeedb; border-color: rgba(111,226,195,.35); } .state-pill.done .sdot { background: var(--accent); }
+.state-pill.failed { color: #ffb7b7; border-color: rgba(255,126,126,.35); } .state-pill.failed .sdot { background: var(--red); }
+.state-pill.stopped { color: var(--amber); border-color: rgba(244,189,117,.35); } .state-pill.stopped .sdot { background: var(--amber); }
+@keyframes pulse { 50% { opacity: .35; } }
+.run-id { font-family: var(--mono); color: var(--faint); font-size: 10.5px; margin-left: auto; overflow-wrap: anywhere; text-align: right; max-width: 100%; }
+.progress { height: 8px; border-radius: 999px; overflow: hidden; background: #0a1421; border: 1px solid var(--line); margin: 3px 0 11px; }
+.progress > div { height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #4fc5b5, #8aeeda 70%, #c1fff1); transition: width .35s ease; box-shadow: 0 0 16px rgba(111,226,195,.35); }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 7px; margin-bottom: 10px; }
+.stat { background: rgba(8,17,29,.55); border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; min-width: 0; }
+.stat .k { color: var(--faint); font-size: 10.5px; letter-spacing: .02em; }
+.stat .v { color: var(--text); font-family: var(--mono); font-size: 13.5px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.run-error { display: none; color: #ffc4c4; background: rgba(255,100,100,.08); border: 1px solid rgba(255,126,126,.28); border-radius: 10px; padding: 8px 10px; font-size: 11.5px; margin-bottom: 9px; overflow-wrap: anywhere; }
+.run-error.show { display: block; }
+.log-wrap { position: relative; border: 1px solid var(--line); border-radius: 11px; background: #060d17; overflow: hidden; flex: 1 1 auto; min-height: 230px; display: flex; flex-direction: column; }
+.log-bar { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-bottom: 1px solid #172639; background: #09121f; flex: 0 0 auto; flex-wrap: wrap; }
+.log-bar .led { width: 8px; height: 8px; border-radius: 50%; background: #324a62; }
+.log-bar .label { color: var(--faint); font-family: var(--mono); font-size: 10px; letter-spacing: .09em; margin-left: 4px; }
+.log-bar .spacer { flex: 1 1 auto; }
+.log-bar .meta { color: var(--faint); font-family: var(--mono); font-size: 10px; }
+#logBox { margin: 0; padding: 9px 11px; font-family: var(--mono); font-size: 11px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: #a9c0d8; overflow: auto; flex: 1 1 auto; min-height: 120px; max-height: 330px; scrollbar-color: #294259 transparent; }
+#logBox:empty::before { content: attr(data-emptytext); white-space: pre-wrap; color: #4e647d; }
+.report-box { display: none; margin-top: 10px; padding: 10px 11px; border-radius: 11px; border: 1px solid rgba(111,226,195,.25); background: rgba(111,226,195,.05); }
+.report-box.show { display: block; }
+.report-head { font-size: 11.5px; color: #a0eed9; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+.report-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 7px; }
+.report-grid .stat { background: rgba(6,18,26,.45); border-color: rgba(111,226,195,.15); }
+.report-path { margin-top: 6px; font-family: var(--mono); font-size: 10.5px; color: var(--faint); overflow-wrap: anywhere; line-height: 1.5; }
+.eval-panel { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 11px; }
+.eval-panel h3 { font-size: 12.5px; margin: 0 0 3px; display: flex; gap: 6px; align-items: center; }
+.eval-desc { font-size: 10.8px; color: var(--faint); margin-bottom: 7px; line-height: 1.5; }
+.eval-grid { display: grid; grid-template-columns: 1fr 90px 80px; gap: 7px; align-items: end; }
+.eval-grid label { font-size: 10.5px; color: var(--faint); display: block; margin-bottom: 2px; }
+.eval-grid .input { padding: 6px 8px; font-size: 11px; border-radius: 8px; }
+.eval-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+.eval-status { margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+.eval-status .mono { font-family: var(--mono); }
+.eval-result { display: none; margin-top: 7px; background: rgba(8,17,29,.6); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 12px; }
+.eval-result.show { display: block; }
+.eval-result b { color: var(--accent); font-family: var(--mono); }
+.eval-log { display:none; margin-top:6px; background:#060d17; border:1px solid var(--line); border-radius:8px; padding:6px 8px; font-family:var(--mono); font-size:10px; white-space:pre-wrap; max-height:90px; overflow:auto; color:#91a8c0; }
+.eval-log.show { display:block; }
+.queue-box { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.queue-box .queue-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #c1d2e6; margin-bottom: 5px; }
+.queue-box .queue-head .count { font-family: var(--mono); color: var(--faint); font-size: 10.5px; }
+.queue-box .queue-head .btn { margin-left: auto; }
+.queue-list { list-style: none; margin: 0; padding: 0; font-size: 11.5px; color: var(--muted); }
+.queue-list li { display: flex; gap: 6px; align-items: center; padding: 3px 0; border-bottom: 1px dashed rgba(50,70,95,.4); overflow-wrap: anywhere; }
+.queue-list li:last-child { border-bottom: 0; }
+.queue-list .q-num { color: var(--faint); font-family: var(--mono); font-size: 10px; }
+.queue-empty { color: var(--faint); font-size: 11.5px; }
+.table-wrap { overflow-x: auto; }
+.runs-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.runs-table th { color: var(--faint); font-weight: 500; font-size: 10.5px; text-align: left; padding: 6px 8px 7px; border-bottom: 1px solid var(--line); white-space: nowrap; letter-spacing: .03em; }
+.runs-table td { padding: 7px 8px; border-bottom: 1px solid rgba(37,57,80,.55); color: #b8c9df; white-space: nowrap; vertical-align: middle; }
+.runs-table tr:last-child td { border-bottom: 0; }
+.runs-table td.num { font-family: var(--mono); font-size: 11px; }
+.runs-table .rid { color: #d2e0f1; font-family: var(--mono); font-size: 10.5px; }
+.runs-table .label { color: #d9e8f8; font-size: 11px; display: block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.runs-table .sub { color: var(--faint); font-size: 10px; }
+.runs-table .muted { color: var(--faint); }
+.runs-table .row-actions { margin-top: 0; gap: 4px; }
+.runs-table input[type=checkbox] { accent-color: #59cfb8; width: 13px; height: 13px; }
+.runs-counter { font-size: 11px; color: var(--faint); margin-left: 7px; }
+.runs-empty { color: var(--faint); font-size: 12px; padding: 6px 2px 2px; }
+.lower-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: 16px; margin-top: 16px; align-items: start; }
+.footer { margin-top: 14px; color: var(--faint); font-size: 11px; display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; line-height: 1.7; }
+.footer code { font-size: 10px; }
+.kv { display: grid; grid-template-columns: 92px 1fr; gap: 5px 10px; font-size: 11.5px; color: var(--muted); margin: 0; }
+.kv dt { color: var(--faint); } .kv dd { margin: 0; overflow-wrap: anywhere; }
+.env-badge { display:inline-flex; gap:4px; align-items:center; margin: 0 4px 4px 0; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.env-badge.ok { color:#8fe9d5; border-color:rgba(111,226,195,.25); }
+.env-badge.bad { color:#ffaeae; border-color:rgba(255,126,126,.25); }
+.toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; transition: all .2s ease; background: #15243a; border: 1px solid var(--line2); color: #d6e3f3; padding: 9px 15px; border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.35); font-size: 12.5px; max-width: 90vw; z-index: 40; }
+.toast.show { transform: translate(-50%, 0); opacity: 1; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(2,8,15,.72); backdrop-filter: blur(3px); display: none; align-items: flex-start; justify-content: center; z-index: 30; overflow: auto; padding: 5vh 14px 30px; }
+.modal-backdrop.show { display: flex; }
+.modal { width: min(880px, 100%); background: #0e1b2c; border: 1px solid var(--line2); border-radius: 16px; box-shadow: 0 30px 90px rgba(0,0,0,.5); overflow: hidden; }
+.modal-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); background: #0b1727; }
+.modal-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.modal-close { margin-left: auto; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line2); background: rgba(18,34,53,.8); color: #c9d8eb; font-size: 18px; line-height: 1; cursor: pointer; }
+.modal-close:hover { background: rgba(40,62,88,.95); }
+.modal-body { padding: 15px 18px 18px; max-height: 76vh; overflow: auto; font-size: 12.5px; color: #c4d5e9; }
+.modal-body h4 { font-size: 12.5px; margin: 14px 0 5px; color: #dce9f8; }
+.modal-body h4:first-child { margin-top: 0; }
+.modal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 7px; }
+.mini { background: rgba(8,17,29,.55); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; }
+.mini .k { color: var(--faint); font-size: 10px; }
+.mini .v { font-family: var(--mono); color: #d8e7f8; font-size: 11.5px; overflow-wrap: anywhere; }
+.modal-body .warn-list { margin: 5px 0 0; padding-left: 16px; color: var(--amber); font-size: 11.5px; }
+.modal-body .ok-list { margin: 5px 0 0; padding-left: 16px; color: #94e6d2; font-size: 11.5px; }
+.modal-body .kv { font-size: 11.5px; }
+.modal-body .form-row { margin-top: 9px; }
+.modal-body .form-row label { display:block; font-size: 11.5px; color: #b8cbe0; margin-bottom: 4px; }
+.modal-actions { display:flex; gap:7px; align-items:center; margin-top: 12px; flex-wrap: wrap; }
+.modal-pre { background: #060d17; border:1px solid var(--line); border-radius:9px; padding:8px 10px; font-family:var(--mono); font-size:10.5px; white-space:pre-wrap; overflow-wrap:anywhere; max-height:200px; overflow:auto; color:#a9c0d8; }
+.hidden { display:none !important; }
+@media (max-width: 1050px) { .layout, .lower-grid { grid-template-columns: 1fr; } }
+@media (max-width: 680px) {
+  .wrap { padding: 14px 12px 24px; }
+  .hyper-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } .hyper-grid .span2 { grid-column: span 2; }
+  .stats, .report-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .eval-grid { grid-template-columns: 1fr 75px 70px; }
+  .panel-head { padding-left: 15px; padding-right: 15px; } .panel-body { padding-left: 15px; padding-right: 15px; }
+  .brand-title { font-size: 20px; } .top-right { width: 100%; justify-content: flex-start; margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brandmark">◈</div>
+    <div>
+      <div class="eyebrow">NAUTILUS · LOCAL LAB</div>
+      <div class="brand-title" data-i18n="brand_title">LoRA 微调工作台</div>
+      <div class="brand-sub" data-i18n="brand_sub">本地 QLoRA · 4-bit NF4 · 数据校验 · 实时日志</div>
+    </div>
+    <div class="top-right">
+      <label class="field-label" for="langSelect" style="margin:0;color:var(--faint);font-size:11px" data-i18n="language">语言</label>
+      <select id="langSelect" class="lang-select" aria-label="Language">
+        <option value="zh-CN">简体中文</option><option value="en">English</option><option value="ja">日本語</option><option value="es">Español</option>
+      </select>
+      <span class="chip mono" id="versionChip">v0.12.0</span>
+      <div class="chip" id="gpuChip"><span class="dot"></span><span id="gpuText">GPU…</span></div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <section class="panel">
+      <div class="panel-head"><div class="panel-title" data-i18n="config_title">训练配置</div><div class="panel-caption">distill/train_qlora.py</div></div>
+      <div class="panel-body">
+        <div class="group">
+          <div class="field-label"><span data-i18n="model_label">模型目录</span><span class="hint" data-i18n="model_hint">本地 HuggingFace 模型目录，也可手工输入</span></div>
+          <div class="field-row">
+            <div class="grow" style="flex:1 1 280px"><input class="input mono" id="model" list="modelList" spellcheck="false" autocomplete="off"></div>
+            <div class="grow" style="flex:1 1 190px"><select class="input" id="modelSelect" aria-label="Model library" data-i18n-aria="aria_model"></select></div>
+          </div>
+          <datalist id="modelList"></datalist>
+          <div class="row-actions">
+            <button class="btn btn-ghost btn-small" id="scanModelsBtn" data-i18n="scan_models">刷新模型库</button>
+            <button class="btn btn-ghost btn-small" id="inspectModelBtn" data-i18n="inspect_model">模型体检</button>
+            <span class="field-help" id="modelNote" style="margin:0"></span>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="field-label"><span data-i18n="dataset_label">训练数据</span><span class="hint" data-i18n="dataset_hint">只接受 train.jsonl；holdout / eval 被脚本守卫拒绝</span></div>
+          <div class="field-row">
+            <div class="grow" style="flex:1 1 170px"><select class="input" id="datasetSelect" aria-label="Datasets" data-i18n-aria="aria_dataset"></select></div>
+            <div class="grow" style="flex:1 1 300px"><input class="input mono" id="trainPath" spellcheck="false" autocomplete="off" placeholder="C:\\...\\train.jsonl"></div>
+          </div>
+          <div class="row-actions">
+            <button class="btn btn-ghost btn-small" id="datasetHealthBtn" data-i18n="dataset_health">数据体检</button>
+            <button class="btn btn-ghost btn-small" id="newDatasetBtn" data-i18n="new_dataset">新建数据集</button>
+          </div>
+          <div class="data-box" id="dataInfo"></div>
+        </div>
+
+        <div class="group">
+          <div class="field-label"><span data-i18n="preset_label">参数预设</span><span class="hint" data-i18n="preset_hint">内置 / 自定义预设；可保存当前参数</span></div>
+          <div class="preset-row">
+            <select class="input" id="presetSelect" aria-label="Presets" data-i18n-aria="aria_preset"></select>
+            <button class="btn btn-ghost btn-small" id="applyPresetBtn" data-i18n="apply_preset">应用预设</button>
+            <button class="btn btn-ghost btn-small" id="savePresetBtn" data-i18n="save_preset">保存为预设</button>
+            <button class="btn btn-ghost btn-small" id="deletePresetBtn" data-i18n="delete_preset">删除预设</button>
+            <button class="btn btn-ghost btn-small" id="autoSafeBtn" data-i18n="auto_safe">OOM 安全降配</button>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="field-label"><span data-i18n="params_title">超参数</span><span class="hint" data-i18n="params_hint">按显卡与数据量量力而行</span></div>
+          <div class="hyper-grid">
+            <div><div class="field-label">Epochs</div><div class="field-shell"><input id="epochs" type="number" step="0.5" min="0.1" max="20" value="1"><span class="unit">ep</span></div></div>
+            <div><div class="field-label">Max length</div><div class="field-shell"><input id="maxLen" type="number" step="128" min="128" max="8192" value="1024"><span class="unit">tok</span></div></div>
+            <div><div class="field-label">Batch size</div><div class="field-shell"><input id="batch" type="number" step="1" min="1" max="8" value="1"><span class="unit">/GPU</span></div></div>
+            <div><div class="field-label">Grad accum</div><div class="field-shell"><input id="gradAccum" type="number" step="1" min="1" max="128" value="16"><span class="unit">×</span></div></div>
+            <div class="span2"><div class="field-label">Learning rate</div><div class="field-shell"><input id="lr" type="number" step="0.00001" min="0.0000001" max="0.01" value="0.0001"><span class="unit">lr</span></div></div>
+            <div><div class="field-label">LoRA rank</div><div class="field-shell"><input id="r" type="number" step="1" min="1" max="128" value="16"><span class="unit">r</span></div></div>
+            <div><div class="field-label">LoRA alpha</div><div class="field-shell"><input id="alpha" type="number" step="1" min="1" max="256" value="32"><span class="unit">α</span></div></div>
+            <div><div class="field-label">Seed</div><div class="field-shell"><input id="seed" type="number" step="1" min="0" value="42"><span class="unit">seed</span></div></div>
+            <div><div class="field-label">Max steps <span class="hint" data-i18n="max_steps_hint">0 = 不限</span></div><div class="field-shell"><input id="maxSteps" type="number" step="1" min="0" value="0"><span class="unit">step</span></div></div>
+          </div>
+          <div class="field-help" id="estText"></div>
+
+          <div class="two-col" style="display:grid;grid-template-columns:1fr 1.1fr;gap:10px;margin-top:10px">
+            <div><div class="field-label" data-i18n="run_label">运行标签</div><input class="input" id="runLabel" maxlength="80" data-i18n-placeholder="run_label_ph" placeholder="例如：nightly-1024"></div>
+            <div><div class="field-label"><span data-i18n="extra_args">额外 CLI 参数</span><span class="hint" data-i18n="extra_args_help">自由透传，不能覆盖 --model/--train/--out</span></div><input class="input mono" id="extraArgs" placeholder="--flash-attn --no-4bit" spellcheck="false" autocomplete="off"></div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="field-label"><span data-i18n="cmd_title">命令预览</span><span class="hint" data-i18n="cmd_hint">与训练脚本实际接受的参数一致</span></div>
+          <pre class="cmd-preview" id="cmdPreview">…</pre>
+          <div class="row-actions">
+            <button class="btn btn-ghost btn-small" id="copyCmdBtn" data-i18n="copy_cmd">复制命令</button>
+            <button class="btn btn-ghost btn-small" id="copyCfgBtn" data-i18n="copy_cfg">复制配置</button>
+            <button class="btn btn-ghost btn-small" id="dryRunBtn" data-i18n="dry_run">预检</button>
+            <button class="btn btn-ghost btn-small" id="exportRecipeBtn" data-i18n="export_recipe">导出配方</button>
+            <button class="btn btn-ghost btn-small" id="importRecipeBtn" data-i18n="import_recipe">导入配方</button>
+            <input type="file" id="recipeFile" accept="application/json,.json" class="hidden">
+          </div>
+        </div>
+
+        <div class="note"><span class="mark">i</span><div data-i18n-html="note_html"></div></div>
+
+        <div class="actions">
+          <button class="btn btn-primary" id="startBtn" data-i18n="start">▶ 开始微调</button>
+          <button class="btn btn-ghost" id="queueBtn" data-i18n="queue">加入队列</button>
+          <button class="btn btn-danger" id="stopBtn" data-i18n="stop" disabled>■ 停止</button>
+          <button class="btn btn-ghost" id="resetBtn" data-i18n="reset">恢复默认</button>
+          <span class="field-help" id="localOnly" style="margin:0 0 0 auto" data-i18n="local_only">本地运行 · 仅此电脑可访问</span>
+        </div>
+        <div class="form-error" id="formError"></div>
+      </div>
+    </section>
+
+    <section class="panel monitor">
+      <div class="panel-head">
+        <div class="panel-title" data-i18n="monitor_title">运行监控</div>
+        <div class="panel-caption" id="monitorCaption">—</div>
+        <button class="btn btn-ghost btn-small" id="refreshBtn" data-i18n="refresh">刷新</button>
+      </div>
+      <div class="panel-body" style="display:flex; flex-direction:column; min-height:0;">
+        <div class="status-row">
+          <span class="state-pill" id="statePill"><span class="sdot"></span><span id="stateText">空闲</span></span>
+          <span class="run-id" id="runIdText"></span>
+        </div>
+        <div class="progress"><div id="barFill"></div></div>
+        <div class="stats">
+          <div class="stat"><div class="k" data-i18n="stat_progress">进度</div><div class="v" id="statStep">—</div></div>
+          <div class="stat"><div class="k" data-i18n="stat_elapsed">已用时</div><div class="v" id="statElapsed">—</div></div>
+          <div class="stat"><div class="k" data-i18n="stat_loss">最后 loss</div><div class="v" id="statLoss">—</div></div>
+          <div class="stat"><div class="k" data-i18n="stat_rows">本轮数据</div><div class="v" id="statRows">—</div></div>
+        </div>
+        <div class="run-error" id="runError"></div>
+        <div class="log-wrap">
+          <div class="log-bar">
+            <span class="led"></span><span class="label">TRAIN LOG</span><span class="meta" id="logMeta"></span><span class="spacer"></span>
+            <button class="btn-tiny" id="downloadLogBtn" data-i18n="download_log">下载日志</button>
+            <button class="btn-tiny" id="openOutBtn" data-i18n="open_out">打开输出目录</button>
+          </div>
+          <pre id="logBox"></pre>
+        </div>
+        <div class="report-box" id="reportBox">
+          <div class="report-head">◆ <span data-i18n="report_title">训练完成 · report.json</span></div>
+          <div class="report-grid">
+            <div class="stat"><div class="k">Steps</div><div class="v" id="repSteps">—</div></div>
+            <div class="stat"><div class="k">Train loss</div><div class="v" id="repLoss">—</div></div>
+            <div class="stat"><div class="k" data-i18n="rep_seconds">耗时</div><div class="v" id="repSeconds">—</div></div>
+            <div class="stat"><div class="k">Peak VRAM</div><div class="v" id="repPeak">—</div></div>
+          </div>
+          <div class="report-path" id="repPath"></div>
+          <div class="row-actions">
+            <button class="btn-tiny" id="downloadReportBtn" data-i18n="download_report">下载 report.json</button>
+          </div>
+        </div>
+
+        <div class="eval-panel">
+          <h3 data-i18n="eval_title">严格终答评测（strict）</h3>
+          <div class="eval-desc" data-i18n="eval_desc">对当前 adapter 跑 holdout 终答判分；会加载模型（约 20 分钟 / 60 条）。</div>
+          <div class="eval-grid">
+            <div><label data-i18n="eval_path">评测集路径</label><input class="input mono" id="evalPath" spellcheck="false"></div>
+            <div><label>max_new</label><input class="input" id="evalMaxNew" type="number" min="64" max="2048" step="64" value="512"></div>
+            <div><label data-i18n="eval_limit">条数 0=全部</label><input class="input" id="evalLimit" type="number" min="0" max="1000" value="0"></div>
+          </div>
+          <div class="eval-actions">
+            <button class="btn btn-ghost btn-small" id="evalBtn" data-i18n="eval_run">运行评测</button>
+            <button class="btn btn-ghost btn-small" id="evalStopBtn" data-i18n="eval_stop" disabled>停止评测</button>
+            <button class="btn btn-ghost btn-small" id="copyEvalCmdBtn" data-i18n="eval_copy">复制评测命令</button>
+          </div>
+          <div class="eval-status" id="evalStatus"></div>
+          <div class="eval-result" id="evalResult"></div>
+          <div class="eval-log" id="evalLog"></div>
+        </div>
+
+        <div class="queue-box">
+          <div class="queue-head"><span data-i18n="queue_title">等待队列</span><span class="count" id="queueCount"></span>
+            <button class="btn-tiny" id="clearQueueBtn" data-i18n="clear_queue">清空队列</button></div>
+          <div id="queueList"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="lower-grid">
+    <section class="panel">
+      <div class="panel-head">
+        <div class="panel-title" data-i18n="runs_title">最近运行</div><div class="panel-caption">lora-studio/runs</div>
+        <button class="btn btn-ghost btn-small" id="compareBtn" data-i18n="compare_btn">对比所选</button>
+        <span class="runs-counter" id="compareHint"></span>
+      </div>
+      <div class="panel-body" style="padding-top:8px">
+        <div class="table-wrap">
+          <table class="runs-table">
+            <thead><tr>
+              <th style="width:26px"></th><th data-i18n="col_run">运行</th><th data-i18n="col_data">数据</th><th data-i18n="col_status">状态</th>
+              <th data-i18n="col_steps">Steps</th><th data-i18n="col_loss">Train loss</th><th data-i18n="col_time">耗时</th>
+              <th data-i18n="col_eval">Strict</th><th data-i18n="col_actions">操作</th>
+            </tr></thead>
+            <tbody id="runsBody"><tr><td colspan="9" class="muted" data-i18n="runs_loading">加载中…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><div class="panel-title" data-i18n="guide_title">训练口径 &amp; 环境</div><div class="panel-caption">read me</div></div>
+      <div class="panel-body" style="padding-top:9px">
+        <dl class="kv">
+          <dt data-i18n="guide_script">训练脚本</dt><dd><code>distill/train_qlora.py</code></dd>
+          <dt data-i18n="guide_method">方法</dt><dd>QLoRA / 4-bit NF4 · bf16 · gradient checkpointing · paged_adamw_8bit · SDPA</dd>
+          <dt data-i18n="guide_guard">数据守卫</dt><dd data-i18n="guide_guard_v">train.jsonl + train.sha256；holdout / eval 被脚本拒绝，训练不读评估集。</dd>
+        </dl>
+        <div id="envBox" style="margin-top:8px"></div>
+        <div class="field-help" id="guideNotes" style="margin-top:7px"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="footer">
+    <div>Nautilus LoRA Studio · <span id="workspaceText"></span></div>
+    <div><span data-i18n="footer_note">本地界面 · 无外部依赖 · Ctrl+Enter 开始 · Esc 关闭弹窗</span> · <span id="clockText"></span></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head"><h3 id="modalTitle"></h3><button class="modal-close" id="modalCloseBtn" aria-label="close" data-i18n-aria="modal_close">×</button></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================== i18n ============================== */
+const I18N = {
+  "zh-CN": {
+    app_title: "LoRA 微调工作台 · Nautilus", brand_title: "LoRA 微调工作台",
+    brand_sub: "本地 QLoRA · 4-bit NF4 · 数据校验 · 实时日志", language: "语言",
+    config_title: "训练配置", model_label: "模型目录", model_hint: "本地 HuggingFace 模型目录，也可手工输入",
+    scan_models: "刷新模型库", inspect_model: "模型体检", dataset_label: "训练数据",
+    dataset_hint: "只接受 train.jsonl；holdout / eval 被脚本守卫拒绝", dataset_health: "数据体检", new_dataset: "新建数据集",
+    preset_label: "参数预设", preset_hint: "内置 / 自定义预设；可保存当前参数", apply_preset: "应用预设", save_preset: "保存为预设",
+    delete_preset: "删除预设", auto_safe: "OOM 安全降配", params_title: "超参数", params_hint: "按显卡与数据量量力而行",
+    max_steps_hint: "0 = 不限", run_label: "运行标签", run_label_ph: "例如：nightly-1024", extra_args: "额外 CLI 参数",
+    extra_args_help: "自由透传，不能覆盖 --model/--train/--out", cmd_title: "命令预览", cmd_hint: "与训练脚本实际接受的参数一致",
+    copy_cmd: "复制命令", copy_cfg: "复制配置", dry_run: "预检", export_recipe: "导出配方", import_recipe: "导入配方",
+    note_html: "1 epoch 会自动走 <code>--smoke</code>（写 <code>report.json</code>）；&gt;1 epoch 走 <code>--epochs</code>。训练由 <code>train_qlora.py</code> 守卫，并在每步启用 <code>empty_cache</code>。输出保存在 <code>lora-studio/runs/</code>。",
+    start: "▶ 开始微调", queue: "加入队列", stop: "■ 停止", reset: "恢复默认", local_only: "本地运行 · 仅此电脑可访问",
+    monitor_title: "运行监控", refresh: "刷新", stat_progress: "进度", stat_elapsed: "已用时", stat_loss: "最后 loss", stat_rows: "本轮数据",
+    download_log: "下载日志", open_out: "打开输出目录", report_title: "训练完成 · report.json", rep_seconds: "耗时",
+    eval_title: "严格终答评测（strict）", eval_desc: "对当前 adapter 跑 holdout 终答判分；会加载模型（约 20 分钟 / 60 条）。",
+    eval_path: "评测集路径", eval_limit: "条数 0=全部", eval_run: "运行评测", eval_stop: "停止评测", eval_copy: "复制评测命令",
+    queue_title: "等待队列", clear_queue: "清空队列", runs_title: "最近运行", compare_btn: "对比所选",
+    col_run: "运行", col_data: "数据", col_status: "状态", col_steps: "Steps", col_loss: "Train loss", col_time: "耗时", col_eval: "Strict", col_actions: "操作", col_choose: "选",
+    runs_loading: "加载中…",
+    guide_title: "训练口径 & 环境", guide_script: "训练脚本", guide_method: "方法", guide_guard: "数据守卫",
+    guide_guard_v: "train.jsonl + train.sha256；holdout / eval 被脚本拒绝，训练不读评估集。",
+    footer_note: "本地界面 · 无外部依赖 · Ctrl+Enter 开始 · Esc 关闭弹窗", language_name: "简体中文",
+    /* dynamic */
+    status_idle: "空闲", status_running: "训练中", status_done: "已完成", status_failed: "失败", status_stopped: "已停止",
+    monitor_wait: "等待开始", monitor_running: "正在训练 · 实时更新", monitor_done: "已完成", monitor_failed: "训练失败", monitor_stopped: "已停止",
+    not_started: "尚未开始训练", elapsed_zero: "0:00", waiting_log: "等待开始训练…\n选择数据集与参数后，点击「开始微调」。",
+    eval_idle: "尚未评测", eval_running: "评测中…", eval_done: "评测完成", eval_failed: "评测失败", eval_stopped: "评测已停止",
+    eval_none: "还没有评测结果。", eval_result_text: "strictHit {hit}/{total}（{pct}%）· hashHit {hash} · {sec}s",
+    queue_empty: "队列为空", queue_count: "{n} 个等待中", queue_item: "#{i} · {label} · {data} · {rows} 行",
+    copied: "已复制到剪贴板", copied_cfg: "配置 JSON 已复制", no_data: "还没有可用的运行", no_active: "当前没有运行中的训练",
+    preset_applied: "已应用预设：{name}", preset_saved: "已保存预设：{name}", preset_deleted: "已删除预设", preset_name: "给这个预设起个名字（自定义预设）",
+    reset_done: "参数已恢复默认", safe_done: "已切换到 OOM 安全参数（max_len 512 / grad_accum 32）", scan_done: "模型库已刷新：{n} 个本地模型", 
+    start_done: "已开始训练：{id}", queued: "已加入队列：排第 {n} 位", stop_confirm: "停止当前 LoRA 训练？\n已完成的步数不会保存为 adapter。",
+    delete_confirm: "删除这个 run 及其 adapter、日志、report？（不可恢复）", deleted: "已删除 run", loaded_cfg: "已载入配置",
+    compare_need_two: "请先勾选 2 个 run", compare_hint: "已选 {n}/2", compare_title: "运行对比",
+    modal_close: "关闭", dataset_saved: "数据集已创建：{rows} 行", dataset_created: "新建数据集", dataset_builder_hint: "每行一条：JSON（含 messages，或 user+assistant），或 user ||| assistant。",
+    ds_name: "数据集名称", ds_text: "数据内容", ds_suffix: "给 user 末尾追加 strict 提示（#### 最终数字）", ds_overwrite: "覆盖同名数据集",
+    ds_save: "保存并选择", ds_insert: "插入示例", ds_cancel: "取消", ds_name_ph: "例如：my-style-100",
+    ds_text_ph: "{\"messages\":[{\"role\":\"user\",\"content\":\"...\"},{\"role\":\"assistant\",\"content\":\"...\"}]}\n或\n问题 ||| 答案",
+    inspect_empty: "请填写模型路径", inspect_ok: "模型体检通过", inspect_model_info: "模型信息", inspect_files: "关键文件", inspect_yes: "有", inspect_no: "无",
+    health_ok: "数据体检通过", health_bad: "数据体检发现问题", health_general: "基础校验", health_quality: "质量校验", health_holdout: "防泄漏校验", health_length: "长度估算",
+    health_issues: "警告", health_none: "无", health_fine: "全部通过", health_holdout_overlap: "与 holdout 题面重叠", health_dup: "重复题面", health_no_final: "没有 #### 终答",
+    preflight_title: "预检结果", preflight_valid: "配置有效", preflight_cmd: "将执行的命令", preflight_steps: "预计 optimizer steps", preflight_warn: "提醒",
+    health_ok_short: "通过", health_bad_short: "有问题", sha_match: "sha ✓ 与 train.sha256 一致", sha_mismatch: "sha ✗ 不匹配", sha_missing: "未发现 train.sha256",
+    eval_copy_done: "评测命令已复制", eval_no_run: "请先完成一次训练（需要 adapter）", eval_input_missing: "请填写评测集路径", eval_started: "评测已启动",
+    start_need_model: "请选择模型", start_need_data: "请选择数据集", unknown_error: "出错了", loading: "加载中…",
+    log_empty: "—", label_none: "未命名", run_log: "日志", load_run: "载入配置", delete_run: "删除", eval_result2: "最新 strict 结果",
+    aria_model: "本地模型库", aria_dataset: "训练数据集", aria_preset: "参数预设",
+    download_report: "下载 report.json",
+    choose_hint: "勾选 2 个 run 后可对比", runs_empty: "还没有运行记录；第一次训练会出现在这里。",
+    preset_fast: "快速试跑（默认）", preset_safe: "16GB 安全", preset_light: "轻量经济", preset_long: "长上下文 2048", preset_quick32: "短跑 32 steps"
+  },
+  "en": {
+    app_title: "LoRA Fine-tuning Studio · Nautilus", brand_title: "LoRA Fine-tuning Studio",
+    brand_sub: "Local QLoRA · 4-bit NF4 · data checks · live logs", language: "Language",
+    config_title: "Training setup", model_label: "Model directory", model_hint: "local HF model dir, or type any path",
+    scan_models: "Refresh library", inspect_model: "Inspect model", dataset_label: "Training data",
+    dataset_hint: "train.jsonl only; holdout / eval is rejected by the guard", dataset_health: "Inspect data", new_dataset: "New dataset",
+    preset_label: "Presets", preset_hint: "built-in / custom presets; save current params", apply_preset: "Apply preset", save_preset: "Save as preset",
+    delete_preset: "Delete preset", auto_safe: "OOM-safe preset", params_title: "Hyperparameters", params_hint: "Tune to your GPU and data size",
+    max_steps_hint: "0 = unlimited", run_label: "Run label", run_label_ph: "e.g. nightly-1024", extra_args: "Extra CLI args",
+    extra_args_help: "passed through; cannot override --model/--train/--out", cmd_title: "Command preview", cmd_hint: "the command actually given to train_qlora.py",
+    copy_cmd: "Copy command", copy_cfg: "Copy config", dry_run: "Preflight", export_recipe: "Export recipe", import_recipe: "Import recipe",
+    note_html: "1 epoch automatically maps to <code>--smoke</code> (writes <code>report.json</code>); &gt;1 uses <code>--epochs</code>. Data is guarded by <code>train_qlora.py</code>, and <code>empty_cache</code> runs after each step. Outputs go to <code>lora-studio/runs/</code>.",
+    start: "▶ Start fine-tune", queue: "Add to queue", stop: "■ Stop", reset: "Reset defaults", local_only: "Local only · accessible on this PC",
+    monitor_title: "Run monitor", refresh: "Refresh", stat_progress: "Progress", stat_elapsed: "Elapsed", stat_loss: "Last loss", stat_rows: "Rows",
+    download_log: "Download log", open_out: "Open output folder", report_title: "Done · report.json", rep_seconds: "Duration",
+    eval_title: "Strict final-answer eval", eval_desc: "Runs the strict holdout on the current adapter. Loads the model again (about 20 min / 60 rows).",
+    eval_path: "Eval set path", eval_limit: "Limit 0=all", eval_run: "Run eval", eval_stop: "Stop eval", eval_copy: "Copy eval command",
+    queue_title: "Queue", clear_queue: "Clear queue", runs_title: "Recent runs", compare_btn: "Compare selected",
+    col_run: "Run", col_data: "Data", col_status: "Status", col_steps: "Steps", col_loss: "Train loss", col_time: "Time", col_eval: "Strict", col_actions: "Actions", col_choose: "Pick",
+    runs_loading: "Loading…",
+    guide_title: "How it works & environment", guide_script: "Script", guide_method: "Method", guide_guard: "Data guard",
+    guide_guard_v: "train.jsonl + train.sha256; holdout / eval is refused by the guard and never read for training.",
+    footer_note: "Local UI · no external deps · Ctrl+Enter start · Esc close dialog", language_name: "English",
+    status_idle: "Idle", status_running: "Training", status_done: "Done", status_failed: "Failed", status_stopped: "Stopped",
+    monitor_wait: "Waiting", monitor_running: "Training · live", monitor_done: "Done", monitor_failed: "Training failed", monitor_stopped: "Stopped",
+    not_started: "No run yet", elapsed_zero: "0:00", waiting_log: "Waiting for a run…\nPick data and parameters, then press Start.",
+    eval_idle: "Not evaluated", eval_running: "Evaluating…", eval_done: "Eval done", eval_failed: "Eval failed", eval_stopped: "Eval stopped",
+    eval_none: "No eval result yet.", eval_result_text: "strictHit {hit}/{total} ({pct}%) · hashHit {hash} · {sec}s",
+    queue_empty: "Queue is empty", queue_count: "{n} waiting", queue_item: "#{i} · {label} · {data} · {rows} rows",
+    copied: "Copied to clipboard", copied_cfg: "Config JSON copied", no_data: "No run available yet", no_active: "No active training run",
+    preset_applied: "Applied preset: {name}", preset_saved: "Saved preset: {name}", preset_deleted: "Preset deleted", preset_name: "Name this custom preset",
+    reset_done: "Defaults restored", safe_done: "OOM-safe params applied (max_len 512 / grad_accum 32)", scan_done: "Model library refreshed: {n} local models",
+    start_done: "Training started: {id}", queued: "Queued at position {n}", stop_confirm: "Stop the current LoRA training?\nCompleted steps are not saved as an adapter.",
+    delete_confirm: "Delete this run with its adapter, logs and report? (cannot be undone)", deleted: "Run deleted", loaded_cfg: "Config loaded",
+    compare_need_two: "Select exactly 2 runs first", compare_hint: "{n}/2 selected", compare_title: "Run comparison",
+    modal_close: "Close", dataset_saved: "Dataset created: {rows} rows", dataset_created: "New dataset", dataset_builder_hint: "One per line: JSON with messages (or user+assistant), or user ||| assistant.",
+    ds_name: "Dataset name", ds_text: "Dataset content", ds_suffix: "Append strict suffix to user (#### final answer)", ds_overwrite: "Overwrite same-name dataset",
+    ds_save: "Save & select", ds_insert: "Insert example", ds_cancel: "Cancel", ds_name_ph: "e.g. my-style-100",
+    ds_text_ph: "{\"messages\":[{\"role\":\"user\",\"content\":\"...\"},{\"role\":\"assistant\",\"content\":\"...\"}]}\nor\nquestion ||| answer",
+    inspect_empty: "Enter a model path", inspect_ok: "Model check passed", inspect_model_info: "Model info", inspect_files: "Key files", inspect_yes: "yes", inspect_no: "no",
+    health_ok: "Dataset check passed", health_bad: "Dataset check found issues", health_general: "Basics", health_quality: "Quality", health_holdout: "Leakage guard", health_length: "Length estimate",
+    health_issues: "Warnings", health_none: "none", health_fine: "all clear", health_holdout_overlap: "overlap with holdout prompts", health_dup: "duplicate prompts", health_no_final: "missing #### final",
+    preflight_title: "Preflight result", preflight_valid: "Config is valid", preflight_cmd: "Command to run", preflight_steps: "Estimated optimizer steps", preflight_warn: "Notes",
+    health_ok_short: "OK", health_bad_short: "Issues", sha_match: "sha ✓ matches train.sha256", sha_mismatch: "sha ✗ mismatch", sha_missing: "train.sha256 missing",
+    eval_copy_done: "Eval command copied", eval_no_run: "Finish a training run first (adapter needed)", eval_input_missing: "Fill the eval set path", eval_started: "Evaluation started",
+    start_need_model: "Choose a model", start_need_data: "Choose a dataset", unknown_error: "Something went wrong", loading: "Loading…",
+    log_empty: "—", label_none: "untitled", run_log: "Log", load_run: "Load config", delete_run: "Delete", eval_result2: "Latest strict result",
+    aria_model: "Local model library", aria_dataset: "Training datasets", aria_preset: "Parameter presets",
+    download_report: "Download report.json",
+    choose_hint: "Select 2 runs to compare", runs_empty: "No runs yet; your first run will appear here.",
+    preset_fast: "Fast smoke (default)", preset_safe: "16GB safe", preset_light: "Light / economy", preset_long: "Long context 2048", preset_quick32: "Quick 32 steps"
+  }
+};
+I18N["ja"] = Object.assign({}, I18N.en, {
+  brand_title: "LoRA ファインチューニング工作室", brand_sub: "ローカル QLoRA · 4-bit NF4 · データ検証 · ライブログ", language: "言語",
+  config_title: "学習設定", model_label: "モデルディレクトリ", model_hint: "ローカル HF モデル（手入力も可）", scan_models: "モデル库を更新", inspect_model: "モデル診断",
+  dataset_label: "学習データ", dataset_hint: "train.jsonl のみ。holdout / eval はガードで拒否", dataset_health: "データ診断", new_dataset: "新しいデータセット",
+  preset_label: "パラメータプリセット", preset_hint: "内蔵・カスタム。現在の設定を保存", apply_preset: "適用", save_preset: "プリセット保存", delete_preset: "削除", auto_safe: "OOM 安全設定",
+  params_title: "ハイパーパラメータ", params_hint: "GPU とデータ量に合わせて", run_label: "実行ラベル", extra_args: "追加 CLI 引数",
+  cmd_title: "コマンドプレビュー", copy_cmd: "コマンドをコピー", copy_cfg: "設定をコピー", dry_run: "事前検証", export_recipe: "レシピをエクスポート", import_recipe: "インポート",
+  start: "▶ 学習開始", queue: "キューに追加", stop: "■ 停止", reset: "デフォルトに戻す", local_only: "ローカルのみ",
+  monitor_title: "実行モニター", refresh: "更新", stat_progress: "進捗", stat_elapsed: "経過時間", stat_loss: "最新 loss", stat_rows: "データ行数",
+  download_log: "ログをダウンロード", open_out: "出力フォルダを開く", report_title: "完了 · report.json", rep_seconds: "所要時間",
+  eval_title: "厳密な最終回答評価（strict）", eval_desc: "現在の adapter に holdout の最終回答評価を実行（約20分 / 60問）。", eval_path: "評価セットのパス", eval_limit: "件数 0=全件", eval_run: "評価実行", eval_stop: "評価停止", eval_copy: "評価コマンドをコピー",
+  queue_title: "待機キュー", clear_queue: "キューを消去", runs_title: "最近の実行", compare_btn: "選択を比較",
+  col_run: "実行", col_data: "データ", col_status: "状態", col_steps: "Steps", col_loss: "Train loss", col_time: "時間", col_eval: "Strict", col_actions: "操作", col_choose: "選択",
+  runs_loading: "読み込み中…", guide_title: "学習の仕様と環境", guide_script: "スクリプト", guide_method: "方法", guide_guard: "データガード",
+  guide_guard_v: "train.jsonl + train.sha256。holdout / eval はガードが拒否し、学習では読みません。",
+  footer_note: "ローカル UI · 外部依存なし · Ctrl+Enter 開始 · Esc で閉じる",
+  status_idle: "待機", status_running: "学習中", status_done: "完了", status_failed: "失敗", status_stopped: "停止",
+  monitor_wait: "開始待ち", monitor_running: "学習中 · リアルタイム", monitor_done: "完了", monitor_failed: "学習失敗", monitor_stopped: "停止",
+  not_started: "まだ実行なし", waiting_log: "学習開始を待っています…\nデータとパラメータを選んで「学習開始」を押してください。",
+  eval_idle: "未評価", eval_running: "評価中…", eval_done: "評価完了", eval_failed: "評価失敗", eval_stopped: "評価停止", eval_none: "評価結果なし",
+  queue_empty: "キューは空です", queue_count: "{n} 件待機中", copied: "クリップボードにコピーしました", copied_cfg: "設定 JSON をコピーしました",
+  stop_confirm: "現在の LoRA 学習を停止しますか？\n途中までの step は adapter として保存されません。", compare_need_two: "2 つの実行を選択してください",
+  compare_title: "実行の比較", modal_close: "閉じる", dataset_created: "新しいデータセット", ds_save: "保存して選択", ds_cancel: "キャンセル", ds_insert: "サンプルを挿入",
+  inspect_ok: "モデル診断 OK", health_ok: "データ診断 OK", health_bad: "データ診断で問題", preflight_title: "事前検証の結果", preflight_valid: "設定は有効です", preflight_steps: "推定 optimizer steps", eval_copy_done: "評価コマンドをコピーしました"
+});
+I18N["es"] = Object.assign({}, I18N.en, {
+  brand_title: "Estudio de ajuste LoRA", brand_sub: "QLoRA local · 4-bit NF4 · comprobaciones · registro en vivo", language: "Idioma",
+  config_title: "Configuración de entrenamiento", model_label: "Directorio del modelo", model_hint: "directorio HF local o escribe una ruta", scan_models: "Actualizar biblioteca", inspect_model: "Inspeccionar modelo",
+  dataset_label: "Datos de entrenamiento", dataset_hint: "solo train.jsonl; holdout / eval se rechaza", dataset_health: "Inspeccionar datos", new_dataset: "Nuevo conjunto",
+  preset_label: "Ajustes predefinidos", preset_hint: "integrados / personalizados; guarda los actuales", apply_preset: "Aplicar", save_preset: "Guardar", delete_preset: "Eliminar", auto_safe: "Ajuste seguro OOM",
+  params_title: "Hiperparámetros", params_hint: "Ajusta a tu GPU y datos", run_label: "Etiqueta de ejecución", extra_args: "Argumentos CLI extra",
+  cmd_title: "Vista del comando", copy_cmd: "Copiar comando", copy_cfg: "Copiar configuración", dry_run: "Preflight", export_recipe: "Exportar receta", import_recipe: "Importar receta",
+  start: "▶ Iniciar ajuste", queue: "Añadir a cola", stop: "■ Detener", reset: "Restablecer", local_only: "Solo local",
+  monitor_title: "Monitor de ejecución", refresh: "Actualizar", stat_progress: "Progreso", stat_elapsed: "Transcurrido", stat_loss: "Última loss", stat_rows: "Filas",
+  download_log: "Descargar registro", open_out: "Abrir carpeta de salida", report_title: "Listo · report.json", rep_seconds: "Duración",
+  eval_title: "Evaluación estricta de respuesta final", eval_desc: "Ejecuta el holdout estricto sobre el adapter actual (aprox. 20 min / 60 filas).", eval_path: "Ruta del conjunto de evaluación", eval_limit: "Límite 0=todos", eval_run: "Evaluar", eval_stop: "Detener evaluación", eval_copy: "Copiar comando de evaluación",
+  queue_title: "Cola", clear_queue: "Vaciar cola", runs_title: "Ejecuciones recientes", compare_btn: "Comparar selección",
+  col_run: "Ejecución", col_data: "Datos", col_status: "Estado", col_steps: "Steps", col_loss: "Train loss", col_time: "Tiempo", col_eval: "Strict", col_actions: "Acciones", col_choose: "Elegir",
+  runs_loading: "Cargando…", guide_title: "Cómo funciona y entorno", guide_script: "Script", guide_method: "Método", guide_guard: "Protección de datos",
+  guide_guard_v: "train.jsonl + train.sha256; holdout / eval se rechaza y no se lee durante el entrenamiento.",
+  footer_note: "UI local · sin dependencias externas · Ctrl+Enter iniciar · Esc cerrar", status_idle: "Inactivo", status_running: "Entrenando", status_done: "Listo", status_failed: "Error", status_stopped: "Detenido",
+  monitor_wait: "Esperando", monitor_running: "Entrenando · en vivo", monitor_done: "Listo", monitor_failed: "Entrenamiento falló", monitor_stopped: "Detenido",
+  not_started: "Sin ejecuciones aún", waiting_log: "Esperando una ejecución…\nElige datos y parámetros y pulsa Iniciar.",
+  eval_idle: "Sin evaluar", eval_running: "Evaluando…", eval_done: "Evaluación lista", eval_failed: "Error de evaluación", eval_stopped: "Evaluación detenida", eval_none: "Sin resultado de evaluación",
+  queue_empty: "La cola está vacía", queue_count: "{n} en espera", copied: "Copiado al portapapeles", copied_cfg: "Configuración JSON copiada",
+  stop_confirm: "¿Detener el entrenamiento LoRA actual?\nLos pasos completados no se guardan como adapter.", compare_need_two: "Selecciona primero 2 ejecuciones",
+  compare_title: "Comparación de ejecuciones", modal_close: "Cerrar", dataset_created: "Nuevo conjunto", ds_save: "Guardar y seleccionar", ds_cancel: "Cancelar", ds_insert: "Insertar ejemplo",
+  inspect_ok: "Revisión del modelo OK", health_ok: "Revisión de datos OK", health_bad: "Problemas en los datos", preflight_title: "Resultado de preflight", preflight_valid: "Configuración válida", preflight_steps: "Pasos estimados", eval_copy_done: "Comando de evaluación copiado"
+});
+
+let LANG = (() => {
+  try { const q = new URLSearchParams(location.search).get("lang"); if (q && I18N[q]) { localStorage.setItem("nautilus.lora.lang", q); return q; } } catch (e) {}
+  try { const v = localStorage.getItem("nautilus.lora.lang"); if (v && I18N[v]) return v; } catch (e) {}
+  const n = (navigator.language || "en").toLowerCase();
+  if (n.startsWith("zh")) return "zh-CN"; if (n.startsWith("ja")) return "ja"; if (n.startsWith("es")) return "es"; return "en";
+})();
+function t(key, vars) {
+  let s = (I18N[LANG] && I18N[LANG][key]) ?? I18N.en[key] ?? key;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.split("{" + k + "}").join(String(v));
+  return s;
+}
+function applyI18n() {
+  document.documentElement.lang = LANG;
+  document.title = t("app_title");
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-html]").forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  document.querySelectorAll("[data-i18n-aria]").forEach(el => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
+  const lb = document.getElementById("logBox"); if (lb) lb.dataset.emptytext = t("waiting_log");
+  const ls = $("langSelect"); if (ls) ls.value = LANG;
+}
+
+/* ============================== state / helpers ============================== */
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const TRAN = { "zh-CN": "zh-CN", "en": "en", "ja": "ja", "es": "es" };
+let boot = null, state = null, datasets = [], models = [], presets = [], datasetInfo = null, selectedRuns = new Set();
+let toastTimer = null, lastLog = "", prevStatus = "", modalBuild = null;
+const PARAM_IDS = ["epochs", "maxLen", "batch", "gradAccum", "lr", "r", "alpha", "seed", "maxSteps"];
+let pollTimer = null;
+
+function toast(msg) { const el = $("toast"); if (!el) return; el.textContent = msg; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 3300); }
+function fmtNum(v, d = 2) { return (v === null || v === undefined || Number.isNaN(Number(v))) ? "—" : Number(v).toFixed(d); }
+function fmtElapsed(s) { if (s === null || s === undefined) return "—"; s = Math.max(0, Math.round(Number(s))); const m = Math.floor(s / 60), sec = s % 60; return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m` : `${m}:${String(sec).padStart(2, "0")}`; }
+function setText(id, txt) { const el = $(id); if (el) el.textContent = txt; }
+function escAttr(v) { return esc(v).replace(/\n/g, " "); }
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+  return data;
+}
+function val(id) { return $(id) ? $(id).value : ""; }
+function numVal(id) { const n = Number(val(id)); return Number.isFinite(n) ? n : 0; }
+function statusLabel(s) { return t("status_" + (s || "idle")); }
+function monitorCaption(s) {
+  return ({ idle: t("monitor_wait"), running: t("monitor_running"), done: t("monitor_done"), failed: t("monitor_failed"), stopped: t("monitor_stopped") })[s] || t("monitor_wait");
+}
+function q(x) { const s = String(x); return /[\s"]/.test(s) ? '"' + s.replace(/"/g, '\\"') + '"' : s; }
+
+/* ============================== form / command ============================== */
+function readForm() {
+  const body = { model: val("model").trim(), train: val("trainPath").trim(), label: val("runLabel").trim(), extraArgs: val("extraArgs").trim() };
+  for (const id of PARAM_IDS) body[id] = val(id);
+  return body;
+}
+function writeParams(d) {
+  for (const id of PARAM_IDS) if ($(id) && d[id] !== undefined && d[id] !== null) $(id).value = d[id];
+  updateEstimate();
+}
+function fillFromRun(run) {
+  const a = (run && run.args) || {};
+  if (a.model) $("model").value = a.model;
+  if (a.train) $("trainPath").value = a.train;
+  writeParams({ ...boot.defaults, ...Object.fromEntries(PARAM_IDS.map(k => [k, a[k]]).filter(([, v]) => v !== undefined && v !== null)) });
+  $("runLabel").value = a.label || run.label || "";
+  $("extraArgs").value = a.extraArgs || "";
+  loadDatasetInfo(a.train || $("trainPath").value.trim());
+  toast(t("loaded_cfg"));
+}
+function updateEstimate() {
+  const ep = Math.max(0.1, numVal("epochs")), ga = Math.max(1, numVal("gradAccum"));
+  if (datasetInfo && datasetInfo.rows) {
+    const per = Math.max(1, Math.ceil(datasetInfo.rows / ga));
+    const ms = numVal("maxSteps");
+    const total = ms > 0 ? Math.min(Math.ceil(per * ep), ms) : Math.ceil(per * ep);
+    setText("estText", LANG === "zh-CN" ? `数据集 ${datasetInfo.rows} 行 ÷ grad_accum ${ga} ≈ ${per} steps/epoch；当前约 ${total} optimizer steps。` : `${datasetInfo.rows} rows ÷ grad_accum ${ga} ≈ ${per} steps/epoch; about ${total} optimizer steps.`);
+  } else setText("estText", LANG === "zh-CN" ? "选择数据集后显示预计 optimizer steps。" : "Choose a dataset to see the optimizer-step estimate.");
+  updateCommandPreview();
+}
+function buildCmdFromForm() {
+  const f = readForm();
+  const parts = [q("python"), "distill/train_qlora.py", "--model", q(f.model || "<model>"), "--train", q(f.train || "<train.jsonl>"), "--out", q("runs/<run-dir>"),
+    "--max-len", f.maxLen, "--batch", f.batch, "--grad-accum", f.gradAccum, "--lr", f.lr, "--r", f.r, "--alpha", f.alpha, "--seed", f.seed];
+  if (Math.abs(Number(f.epochs) - 1) < 1e-9) parts.push("--smoke"); else parts.push("--epochs", f.epochs);
+  if (Number(f.maxSteps) > 0) parts.push("--max-steps", f.maxSteps);
+  if (f.extraArgs) parts.push(f.extraArgs);
+  return parts.join(" ");
+}
+function updateCommandPreview() { const el = $("cmdPreview"); if (el) el.textContent = buildCmdFromForm(); }
+async function copyText(text) { try { await navigator.clipboard.writeText(text); toast(t("copied")); } catch (e) { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); toast(t("copied")); } }
+function downloadBlob(filename, text, mime = "application/json") { const b = new Blob([text], {type: mime}); const u = URL.createObjectURL(b); const a = document.createElement("a"); a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
+
+/* ============================== bootstrap / datasets / models ============================== */
+async function refreshBootstrap(keepSelection = true) {
+  boot = await api("/api/bootstrap");
+  models = boot.models || []; datasets = boot.datasets || []; presets = boot.presets || [];
+  $("versionChip").textContent = "v" + boot.version;
+  $("workspaceText").textContent = (boot.paths && boot.paths.workspace) || "";
+  if (!$("evalPath").value.trim() && boot.evalDefault) $("evalPath").value = boot.evalDefault;
+  const msel = $("modelSelect"); const curModel = $("model").value;
+  msel.innerHTML = "";
+  const hf = models.filter(m => m.availableForTraining), inf = models.filter(m => !m.availableForTraining);
+  if (hf.length) { const g = document.createElement("optgroup"); g.label = LANG === "zh-CN" ? "HF 可训练底模" : "HF trainable models"; for (const m of hf) { const o = document.createElement("option"); o.value = m.path; o.textContent = `${m.name} · ${m.sizeGB != null ? m.sizeGB + "GB" : ""}`; g.appendChild(o); } msel.appendChild(g); }
+  if (inf.length) { const g = document.createElement("optgroup"); g.label = "Ollama (inference only)"; for (const m of inf) { const o = document.createElement("option"); o.value = m.path; o.textContent = `${m.name} · ${m.sizeGB != null ? m.sizeGB + "GB" : ""}`; g.appendChild(o); } msel.appendChild(g); }
+  if (!models.length) msel.innerHTML = '<option value="">' + (LANG === "zh-CN" ? "（未发现本地模型）" : "(no local models found)") + "</option>";
+  const dl = $("modelList"); dl.innerHTML = ""; for (const m of hf) { const o = document.createElement("option"); o.value = m.path; dl.appendChild(o); }
+  const dsel = $("datasetSelect"); dsel.innerHTML = "";
+  for (const d of datasets) { const o = document.createElement("option"); o.value = d.path; o.textContent = `${d.name} · ${d.rows ?? "?"} · ${d.shaState === "match" ? "sha ✓" : d.shaState}`; dsel.appendChild(o); }
+  if (!datasets.length) dsel.innerHTML = '<option value="">(no train.jsonl found)</option>';
+  const psel = $("presetSelect"); psel.innerHTML = "";
+  for (const p of presets) {
+    const o = document.createElement("option"); o.value = p.id;
+    o.textContent = p.builtin ? (t("preset_" + p.id) !== "preset_" + p.id ? t("preset_" + p.id) : p.id) : ("★ " + p.name);
+    psel.appendChild(o);
+  }
+  $("gpuText").textContent = "…"; // state fills it
+  renderEnv();
+  if (!keepSelection || !models.some(m => m.path === curModel)) $("model").value = boot.defaultModel || (hf[0] && hf[0].path) || "";
+  if (boot.defaultDataset && (!val("trainPath") || !datasets.some(d => d.path === val("trainPath")))) { $("trainPath").value = boot.defaultDataset; dsel.value = boot.defaultDataset; }
+  if (!selectedInitialDone && boot.defaultDataset) { selectedInitialDone = true; $("trainPath").value = boot.defaultDataset; if ([...dsel.options].some(o => o.value === boot.defaultDataset)) dsel.value = boot.defaultDataset; await loadDatasetInfo(boot.defaultDataset); writeParams({...boot.defaults}); $("runLabel").value=""; }
+  updateEstimate();
+}
+let selectedInitialDone = false;
+function renderEnv() {
+  const e = (boot && boot.env) || {};
+  const items = [["torch", e.torch], ["transformers", e.transformers], ["peft", e.peft], ["datasets", e.datasets], ["bitsandbytes", e.bitsandbytes]];
+  $("envBox").innerHTML = items.map(([n, ok]) => `<span class="env-badge ${ok ? "ok" : "bad"}">${ok ? "●" : "○"} ${esc(n)}</span>`).join("") + `<span class="env-badge ${e.trainScript ? "ok" : "bad"}">train_qlora.py</span>` + `<span class="env-badge ${e.evalScript ? "ok" : "bad"}">eval_strict.py</span>`;
+  const g = state && state.gpu; const disk = state && state.disk;
+  setText("guideNotes", `Python ${e.python || "?"} · ${g ? g.name : "no GPU info"}${disk ? ` · disk free ${disk.freeGB}GB / total ${disk.totalGB}GB · runs ${disk.runsGB}GB` : ""}`);
+}
+async function loadDatasetInfo(path) {
+  if (!path) return;
+  try { renderDatasetInfo(await api("/api/dataset?path=" + encodeURIComponent(path))); }
+  catch (e) { datasetInfo = null; $("dataInfo").innerHTML = `<div class="data-line"><span class="badge bad">${esc(t("health_bad_short"))}</span> ${esc(e.message)}</div>`; updateEstimate(); }
+}
+function renderDatasetInfo(info) {
+  datasetInfo = info; const el = $("dataInfo");
+  if (!info || info.error || !info.exists) { el.innerHTML = `<div class="data-line"><span class="badge bad">${esc(t("health_bad_short"))}</span> ${esc(info && (info.error || "not found") || "—")}</div>`; updateEstimate(); return; }
+  const lbl = info.shaState === "match" ? t("sha_match") : info.shaState === "mismatch" ? t("sha_mismatch") : t("sha_missing");
+  const cls = info.shaState === "match" ? "ok" : info.shaState === "mismatch" ? "bad" : "warn";
+  let html = `<div class="data-line"><span class="badge ${cls}">${esc(lbl)}</span><span class="strong">${esc(info.rows)} ${LANG === "zh-CN" ? "行" : "rows"}</span><span>${esc((info.bytes / 1048576).toFixed(1))} MB</span><span class="badge">train.jsonl</span>${info.source === "studio" ? '<span class="badge">studio</span>' : ""}</div>`;
+  html += `<div class="hash-line">sha256 · ${esc(info.sha256 || "—")}</div>`;
+  if (info.samples && info.samples.length) {
+    html += `<details><summary>${LANG === "zh-CN" ? "查看样例（user / assistant）" : "Preview samples (user / assistant)"}</summary><div class="sample">` +
+      info.samples.map(s => `<div><div class="role">user</div><div class="txt">${esc(s.user || "—")}</div><div class="role" style="margin-top:4px">assistant</div><div class="txt">${esc(s.assistant || "—")}</div></div>`).join("") + `</div></details>`;
+  }
+  el.innerHTML = html; updateEstimate();
+}
+async function scanModels(force = true) {
+  try {
+    const r = await api("/api/models" + (force ? "?refresh=1" : ""));
+    models = r.models || []; await refreshBootstrap(true); toast(t("scan_done", { n: models.length }));
+  } catch (e) { toast(e.message); }
+}
+async function inspectModel() {
+  const p = val("model").trim(); if (!p) return toast(t("inspect_empty"));
+  try {
+    const r = await api("/api/model/inspect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: p }) });
+    if (!r.ok) return showModal(t("inspect_model"), `<div class="modal-pre">${esc(r.error || "invalid")}</div>`);
+    const m = r; let html = `<div class="modal-grid">` +
+      [["model_type", m.model_type], ["architectures", (m.architectures || []).join(", ")], ["context", m.context], ["vocab_size", m.vocab_size], ["hidden_size", m.hidden_size], ["layers", m.layers], ["heads", m.heads], ["dtype", m.torch_dtype], ["sizeGB", m.sizeGB], ["tokenizer", m.tokenizerPresent ? t("inspect_yes") : t("inspect_no")]].map(([k, v]) => `<div class="mini"><div class="k">${esc(k)}</div><div class="v">${esc(v ?? "—")}</div></div>`).join("") + `</div>`;
+    html += `<h4>${esc(t("inspect_files"))}</h4><div class="modal-pre">${esc(JSON.stringify(m.files, null, 2))}</div>`;
+    if (m.warnings && m.warnings.length) html += `<h4>${esc(t("preflight_warn"))}</h4><ul class="warn-list">${m.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`;
+    else html += `<div class="field-help" style="color:#94e6d2">${esc(t("inspect_ok"))}</div>`;
+    showModal(t("inspect_model"), html);
+  } catch (e) { toast(e.message); }
+}
+async function datasetHealth() {
+  const p = val("trainPath").trim(); if (!p) return toast(t("start_need_data"));
+  try { showDatasetHealth(await api("/api/dataset/health", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ path: p }) })); }
+  catch (e) { toast(e.message); }
+}
+function showDatasetHealth(h) {
+  const badge = h.ok ? "ok" : "warn"; let html = `<div class="data-line" style="margin-bottom:8px"><span class="badge ${badge}">${esc(h.ok ? t("health_ok") : t("health_bad"))}</span><span class="strong">${esc(h.rows)} ${LANG === "zh-CN" ? "行" : "rows"}</span></div>`;
+  html += `<h4>${esc(t("health_general"))}</h4><div class="modal-grid">` + [["shaState", h.shaState], ["invalidJson", h.invalidJson], ["missingUser", h.missingUser], ["missingAssistant", h.missingAssistant]].map(([k, v]) => `<div class="mini"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join("") + `</div>`;
+  html += `<h4>${esc(t("health_quality"))}</h4><div class="modal-grid">` + [["withFinal", h.withFinal], ["duplicatePrompts", h.duplicatePrompts], ["avgUserChars", h.avgUserChars], ["avgAssistantChars", h.avgAssistantChars], ["maxTotalChars", h.maxTotalChars], ["estAvgTokens", h.estAvgTokens]].map(([k, v]) => `<div class="mini"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join("") + `</div>`;
+  if (h.holdout && !h.holdout.error) html += `<h4>${esc(t("health_holdout"))}</h4><div class="modal-grid"><div class="mini"><div class="k">holdout rows</div><div class="v">${esc(h.holdout.rows)}</div></div><div class="mini"><div class="k">${esc(t("health_holdout_overlap"))}</div><div class="v">${esc(h.holdout.overlap)}</div></div><div class="mini"><div class="k">sha256</div><div class="v">${esc((h.holdout.sha256 || "—").slice(0, 24))}…</div></div></div>`;
+  if (h.warnings && h.warnings.length) html += `<h4>${esc(t("health_issues"))}</h4><ul class="warn-list">${h.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`;
+  else html += `<div class="field-help" style="color:#94e6d2;margin-top:7px">${esc(t("health_fine"))}</div>`;
+  showModal(t("dataset_health"), html);
+}
+
+/* ============================== dataset builder ============================== */
+const DS_SAMPLE = [
+  JSON.stringify({messages:[{role:"user",content:"What is 12 × 8? End with #### <number>."},{role:"assistant",content:"12 × 8 = 96. #### 96"}]}),
+  "What is 17 + 5? ||| 17 + 5 = 22. #### 22"
+].join("\n");
+function openDatasetBuilder() {
+  const body = `
+    <div class="field-help">${esc(t("dataset_builder_hint"))}</div>
+    <div class="form-row"><label>${esc(t("ds_name"))}</label><input class="input" id="dsName" placeholder="${esc(t("ds_name_ph"))}" maxlength="60"></div>
+    <div class="form-row"><label>${esc(t("ds_text"))}</label><textarea class="input mono" id="dsText" rows="12" placeholder="${esc(t("ds_text_ph"))}"></textarea></div>
+    <div class="modal-actions">
+      <label style="display:flex;gap:5px;align-items:center;font-size:11.5px"><input type="checkbox" id="dsSuffix"> ${esc(t("ds_suffix"))}</label>
+      <label style="display:flex;gap:5px;align-items:center;font-size:11.5px"><input type="checkbox" id="dsOverwrite"> ${esc(t("ds_overwrite"))}</label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary btn-small" id="dsSaveBtn">${esc(t("ds_save"))}</button>
+      <button class="btn btn-ghost btn-small" id="dsSampleBtn">${esc(t("ds_insert"))}</button>
+      <button class="btn btn-ghost btn-small" id="dsCancelBtn">${esc(t("ds_cancel"))}</button>
+      <span class="form-error" id="dsError" style="margin:0"></span>
+    </div>`;
+  showModal(t("dataset_created"), body);
+  $("dsSampleBtn").onclick = () => { $("dsText").value = DS_SAMPLE; if (!$("dsName").value) $("dsName").value = "my-dataset"; };
+  $("dsCancelBtn").onclick = closeModal;
+  $("dsSaveBtn").onclick = async () => {
+    const err = $("dsError"); err.classList.remove("show"); err.textContent = "";
+    try {
+      const r = await api("/api/dataset/create", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ name: $("dsName").value, text: $("dsText").value, appendSuffix: $("dsSuffix").checked, overwrite: $("dsOverwrite").checked }) });
+      closeModal();
+      await refreshBootstrap(true);
+      $("trainPath").value = r.path; $("datasetSelect").value = r.path;
+      await loadDatasetInfo(r.path);
+      toast(t("dataset_saved", { rows: r.rows }));
+    } catch (e) { err.textContent = e.message; err.classList.add("show"); }
+  };
+}
+
+/* ============================== presets ============================== */
+function selectedPreset() { return presets.find(p => p.id === val("presetSelect")); }
+function applyPreset() { const p = selectedPreset(); if (!p) return; writeParams(p.params); toast(t("preset_applied", { name: p.builtin ? p.id : p.name })); }
+async function savePreset() {
+  const name = window.prompt(t("preset_name")); if (!name || !name.trim()) return;
+  const params = Object.fromEntries(PARAM_IDS.map(k => [k, val(k)]));
+  try { const r = await api("/api/presets/save", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ name: name.trim(), params }) }); presets = r.presets; await refreshBootstrap(true); $("presetSelect").value = r.id; toast(t("preset_saved", { name: name.trim() })); }
+  catch (e) { toast(e.message); }
+}
+async function deletePreset() {
+  const p = selectedPreset(); if (!p) return; if (p.builtin) return toast(LANG === "zh-CN" ? "内置预设不能删除" : "Built-in presets cannot be deleted");
+  if (!confirm(t("delete_confirm"))) return;
+  try { const r = await api("/api/presets/delete", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ id: p.id }) }); presets = r.presets; await refreshBootstrap(true); toast(t("preset_deleted")); }
+  catch (e) { toast(e.message); }
+}
+function autoSafe() { writeParams({ maxLen: 512, gradAccum: 32, batch: 1 }); toast(t("safe_done")); }
+function resetDefaults() { writeParams({ ...boot.defaults }); $("runLabel").value = ""; $("extraArgs").value = ""; $("formError").classList.remove("show"); toast(t("reset_done")); }
+
+/* ============================== modal ============================== */
+function showModal(title, html) { $("modalTitle").textContent = title; $("modalBody").innerHTML = html; $("modal").classList.add("show"); }
+function closeModal() { $("modal").classList.remove("show"); modalBuild = null; }
+function preflight() {
+  return api("/api/validate", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(readForm()) }).then(r => {
+    let html = `<div class="data-line" style="margin-bottom:8px"><span class="badge ok">${esc(t("preflight_valid"))}</span></div>`;
+    html += `<h4>${esc(t("preflight_steps"))}</h4><div class="modal-grid"><div class="mini"><div class="k">steps / epoch</div><div class="v">${esc(r.estimate.stepsPerEpoch)}</div></div><div class="mini"><div class="k">total</div><div class="v">${esc(r.estimate.totalSteps)}</div></div><div class="mini"><div class="k">rows</div><div class="v">${esc(r.trainRows)}</div></div></div>`;
+    if (r.warnings && r.warnings.length) html += `<h4>${esc(t("preflight_warn"))}</h4><ul class="warn-list">${r.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`;
+    html += `<h4>${esc(t("preflight_cmd"))}</h4><div class="modal-pre">${esc(r.command.join(" "))}</div>`;
+    showModal(t("preflight_title"), html);
+  }).catch(e => toast(e.message));
+}
+
+/* ============================== starts / queue / stop ============================== */
+async function startTraining(queue = false) {
+  const errEl = $("formError"); errEl.classList.remove("show"); errEl.textContent = "";
+  if (state && state.active && !queue) return;
+  const body = readForm(); if (queue) body.queue = true;
+  try {
+    const res = await api("/api/start", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+    if (res.queued) toast(t("queued", { n: res.position })); else toast(t("start_done", { id: res.runId }));
+    await refreshState();
+  } catch (e) { errEl.textContent = e.message; errEl.classList.add("show"); }
+}
+async function stopTraining() {
+  if (!state || !state.active) return toast(t("no_active"));
+  if (!confirm(t("stop_confirm"))) return;
+  try { const r = await api("/api/stop", { method: "POST" }); toast(r.message || t("status_stopped")); await refreshState(); } catch (e) { toast(e.message); }
+}
+async function clearQueue() { try { await api("/api/queue/clear", {method:"POST"}); await refreshState(); } catch (e) { toast(e.message); } }
+
+/* ============================== state rendering ============================== */
+function renderQueue(qs) {
+  const el = $("queueList"); const arr = qs || [];
+  setText("queueCount", arr.length ? t("queue_count", { n: arr.length }) : "");
+  if (!arr.length) { el.innerHTML = `<div class="queue-empty">${esc(t("queue_empty"))}</div>`; return; }
+  el.innerHTML = `<ol class="queue-list">` + arr.map((q, i) => `<li><span class="q-num">#${i + 1}</span> ${esc(t("queue_item", { i: i + 1, label: q.label || t("label_none"), data: q.trainName || "?", rows: q.trainRows ?? "?" }))}</li>`).join("") + `</ol>`;
+}
+function renderEval(evt) {
+  const ev = evt || {}; const st = ev.status || "idle";
+  const cls = ["running", "done", "failed", "stopped"].includes(st) ? st : "";
+  $("evalStatus").innerHTML = `<span class="state-pill ${cls}"><span class="sdot"></span>${esc(t("eval_" + st))}</span> ` +
+    (st === "running" ? `<span class="mono">${esc(ev.done || 0)} / ${esc(ev.total || "?")}</span> · ${esc(fmtElapsed(ev.elapsed || 0))}` : (ev.error ? `<span style="color:#ffb8b8">${esc(ev.error)}</span>` : ""));
+  $("evalStopBtn").disabled = !ev.active;
+  const rr = $("evalResult");
+  if (st === "done" && ev.strictHit != null && ev.total) {
+    const pct = ev.strictAccuracy != null ? (Number(ev.strictAccuracy) * 100).toFixed(1) : (100 * ev.strictHit / ev.total).toFixed(1);
+    rr.innerHTML = `<b>${esc(t("eval_result_text", { hit: ev.strictHit, total: ev.total, pct, hash: ev.hashHit ?? "—", sec: ev.seconds ?? "—" }))}</b>`;
+    rr.classList.add("show");
+  } else if (st === "idle") { rr.classList.remove("show"); }
+  const lg = $("evalLog"); const lines = ev.logTail || [];
+  if (lines.length && (st === "running" || st === "failed" || st === "stopped")) { lg.textContent = lines.slice(-25).join("\n"); lg.classList.add("show"); } else lg.classList.remove("show");
+  $("evalBtn").disabled = !!(state && state.active) || (ev.active === true);
+}
+function renderState(st) {
+  state = st;
+  // gpu chip
+  if (st.gpu) setText("gpuText", `${st.gpu.name.replace(/^NVIDIA GeForce /, "")} · ${st.gpu.usedMB}/${st.gpu.totalMB} MB · ${st.gpu.util}% · ${st.gpu.tempC}°C`);
+  else setText("gpuText", LANG === "zh-CN" ? "无 GPU 信息" : "no GPU info");
+  const status = st.active ? "running" : (st.status || "idle");
+  const pill = $("statePill"); pill.className = "state-pill " + (["running","done","failed","stopped"].includes(status) ? status : "");
+  setText("stateText", statusLabel(status));
+  setText("monitorCaption", monitorCaption(status));
+  $("stopBtn").disabled = !st.active;
+  $("startBtn").disabled = !!st.active || (st.eval && st.eval.active);
+  $("queueBtn").disabled = !!st.active && false;
+  $("refreshBtn").disabled = false;
+  $("runIdText").textContent = st.runId ? st.runId + (st.outDir ? " · " + st.outDir : "") : t("not_started");
+  setText("statStep", st.totalSteps ? `${st.step || 0} / ${st.totalSteps}` : (st.step ? String(st.step) : "—"));
+  setText("statElapsed", fmtElapsed(st.elapsed || 0));
+  setText("statRows", st.args && st.args.trainRows ? st.args.trainRows : "—");
+  const pct = status === "done" ? 100 : Math.max(0, Math.min(100, Number(st.percent || 0)));
+  $("barFill").style.width = pct + "%";
+  // log text
+  const lines = st.logTail || []; const logText = lines.join("\n");
+  if (logText !== lastLog) {
+    lastLog = logText; const box = $("logBox"); const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
+    if (lines.length) box.textContent = logText; else box.textContent = "";
+    if (box.textContent === "") box.dataset.empty = "1"; else delete box.dataset.empty;
+    if (nearBottom || status === "running") box.scrollTop = box.scrollHeight;
+    $("logMeta").textContent = lines.length ? (`${lines.length} lines · train.log`) : "";
+  }
+  let lastLoss = null;
+  for (let i = lines.length - 1; i >= 0; i--) { const m = /['"]loss['"]\s*:\s*['"]?([0-9.]+)/.exec(lines[i] || ""); if (m) { lastLoss = m[1]; break; } }
+  setText("statLoss", lastLoss ?? "—");
+  const errEl = $("runError"); if (st.error) { errEl.textContent = st.error; errEl.classList.add("show"); } else errEl.classList.remove("show");
+  const rb = $("reportBox");
+  if (st.report) {
+    rb.classList.add("show");
+    setText("repSteps", String(st.report.steps ?? "—")); setText("repLoss", fmtNum(st.report.trainLoss, 4));
+    setText("repSeconds", st.report.seconds ? Math.round(st.report.seconds) + " s" : "—");
+    setText("repPeak", st.report.peakAllocatedGB != null ? fmtNum(st.report.peakAllocatedGB, 2) + " GB" : "—");
+    setText("repPath", (st.report.out || st.outDir || "") + (st.report.trainSha256 ? " · train sha256 " + st.report.trainSha256 : ""));
+  } else rb.classList.remove("show");
+  renderQueue(st.queue); renderEval(st.eval); renderRuns(st.runs || []);
+  if (st.disk) setText("guideNotes", `Python ${(boot && boot.env && boot.env.python) || "?"} · ${st.gpu ? st.gpu.name : "no GPU"} · disk free ${st.disk.freeGB}GB · runs ${st.disk.runsGB}GB`);
+  if (status !== prevStatus) { prevStatus = status; }
+}
+function renderRuns(runs) {
+  const body = $("runsBody");
+  // drop selections of deleted runs
+  const ids = new Set(runs.map(r => r.runId)); for (const id of [...selectedRuns]) if (!ids.has(id)) selectedRuns.delete(id);
+  setText("compareHint", selectedRuns.size ? t("compare_hint", { n: selectedRuns.size }) : t("choose_hint"));
+  if (!runs.length) { body.innerHTML = `<tr><td colspan="9" class="muted">${esc(t("runs_empty"))}</td></tr>`; return; }
+  body.innerHTML = runs.slice(0, 12).map(r => {
+    const rep = r.report || {}; const ev = r.eval;
+    const cls = ["running", "done", "failed", "stopped"].includes(r.status) ? r.status : "";
+    const lbl = r.label ? `<span class="label" title="${escAttr(r.label)}">${esc(r.label)}</span>` : "";
+    const evalTxt = ev && ev.strictHit != null ? `<span class="num">${esc(ev.strictHit)}/${esc(ev.total)}</span>` : "—";
+    return `<tr>
+      <td><input type="checkbox" class="runCheck" data-id="${escAttr(r.runId)}" ${selectedRuns.has(r.runId) ? "checked" : ""} aria-label="${escAttr(t("col_choose"))}"></td>
+      <td><span class="rid">${esc(r.runId)}</span>${lbl}</td>
+      <td>${esc(r.trainName || "—")}</td>
+      <td><span class="state-pill ${cls}" style="padding:2px 7px;font-size:10.5px"><span class="sdot"></span>${esc(statusLabel(r.status))}</span></td>
+      <td class="num">${rep.steps ?? "—"}</td>
+      <td class="num">${rep.trainLoss != null ? Number(rep.trainLoss).toFixed(4) : "—"}</td>
+      <td class="num">${rep.seconds != null ? fmtElapsed(rep.seconds) : "—"}</td>
+      <td class="num">${evalTxt}</td>
+      <td><div class="row-actions">
+        <button class="btn-tiny" data-act="load" data-id="${escAttr(r.runId)}">${esc(t("load_run"))}</button>
+        <button class="btn-tiny danger" data-act="del" data-id="${escAttr(r.runId)}">${esc(t("delete_run"))}</button>
+        <a class="btn-tiny" style="color:#a8c1dc" href="/api/artifact?run=${encodeURIComponent(r.runId)}&name=train.log" target="_blank" rel="noopener">${esc(t("run_log"))}</a>
+      </div></td>
+    </tr>`;
+  }).join("");
+}
+async function refreshState() {
+  try { renderState(await api("/api/state")); if (boot) renderEnv(); }
+  catch (e) { setText("gpuText", LANG === "zh-CN" ? "无法连接本地服务" : "local service offline"); if ($("stateText")) $("stateText").textContent = "—"; }
+}
+async function loadRunConfig(runId) {
+  if (!state) return; const r = (state.runs || []).find(x => x.runId === runId); if (!r) return;
+  fillFromRun(r);
+  await loadDatasetInfo(val("trainPath"));
+  const dsel = $("datasetSelect"); if ([...dsel.options].some(o => o.value === val("trainPath"))) dsel.value = val("trainPath");
+  updateEstimate();
+}
+async function deleteRun(runId) {
+  if (!confirm(t("delete_confirm"))) return;
+  try { await api("/api/runs/delete", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({runId})}); toast(t("deleted")); await refreshState(); } catch (e) { toast(e.message); }
+}
+function compareSelected() {
+  if (selectedRuns.size !== 2) return toast(t("compare_need_two"));
+  const arr = (state.runs || []).filter(r => selectedRuns.has(r.runId)); if (arr.length !== 2) return toast(t("compare_need_two"));
+  const [a, b] = arr;
+  const fields = ["epochs", "maxLen", "batch", "gradAccum", "lr", "r", "alpha", "seed", "maxSteps", "label", "train", "model"];
+  let html = `<div class="modal-grid"><div class="mini"><div class="k">A</div><div class="v">${esc(a.runId)}${a.label ? " · " + esc(a.label) : ""}</div></div><div class="mini"><div class="k">B</div><div class="v">${esc(b.runId)}${b.label ? " · " + esc(b.label) : ""}</div></div></div>`;
+  html += `<h4>configuration</h4><div class="modal-pre">` + fields.map(k => { const av = a.args ? a.args[k] : (a[k] || ""); const bv = b.args ? b.args[k] : (b[k] || ""); return `${esc(k)}: ${esc(av ?? "—")}  →  ${esc(bv ?? "—")}`; }).join("\n") + `</div>`;
+  const metric = [["Steps", "steps"], ["Train loss", "trainLoss"], ["Seconds", "seconds"], ["Peak GB", "peakAllocatedGB"]];
+  html += `<h4>report</h4><div class="modal-grid">` + metric.map(([label, key]) => { const av = a.report ? a.report[key] : null; const bv = b.report ? b.report[key] : null; const d = (av != null && bv != null && typeof av === "number" && typeof bv === "number") ? (bv - av) : null; return `<div class="mini"><div class="k">${esc(label)}</div><div class="v">${esc(av ?? "—")} → ${esc(bv ?? "—")}${d != null ? "  (" + (d >= 0 ? "+" : "") + Number(d).toFixed(4) + ")" : ""}</div></div>`; }).join("") + `</div>`;
+  html += `<h4>strict eval</h4><div class="modal-pre">A: ${esc(a.eval ? JSON.stringify(a.eval) : "—")}\nB: ${esc(b.eval ? JSON.stringify(b.eval) : "—")}</div>`;
+  showModal(t("compare_title"), html);
+}
+
+/* ============================== eval / artifacts ============================== */
+async function startEval() {
+  if (!state) return;
+  const runId = state.runId || ((state.runs || [])[0] || {}).runId;
+  if (!runId) return toast(t("eval_no_run"));
+  const evalPath = val("evalPath").trim(); if (!evalPath) return toast(t("eval_input_missing"));
+  try { const r = await api("/api/eval/start", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ runId, evalPath, maxNew: val("evalMaxNew"), limit: val("evalLimit") }) }); toast(t("eval_started")); await refreshState(); }
+  catch (e) { toast(e.message); }
+}
+async function stopEval() { try { await api("/api/eval/stop", { method: "POST" }); await refreshState(); } catch (e) { toast(e.message); } }
+function evalCmdText() {
+  const runId = (state && state.runId) || ((state.runs || [])[0] || {}).runId || "<run-id>";
+  const model = (state && state.runs && (state.runs.find(r => r.runId === runId) || {}).args && (state.runs.find(r => r.runId === runId) || {}).args.model) || val("model") || "<model>";
+  return ["python", "lora-studio/eval_strict.py", "--model", q(model), "--adapter", q("runs/" + runId), "--eval", q(val("evalPath") || "<holdout.jsonl>"), "--out", q("runs/" + runId + "/strict_eval.json"), "--load-4bit", "--max-new", val("evalMaxNew") || "512", ...(Number(val("evalLimit")) > 0 ? ["--limit", val("evalLimit")] : [])].join(" ");
+}
+async function downloadArtifact(name, defaultName) {
+  const runId = (state && state.runId) || ((state.runs || [])[0] || {}).runId;
+  if (!runId) return toast(t("no_data"));
+  try { const r = await fetch(`/api/artifact?run=${encodeURIComponent(runId)}&name=${encodeURIComponent(name)}`); if (!r.ok) throw new Error("HTTP " + r.status); const text = await r.text(); downloadBlob(defaultName || (runId + "-" + name), text, name.endsWith(".json") ? "application/json" : "text/plain"); }
+  catch (e) { toast(e.message); }
+}
+async function openOut() {
+  const runId = (state && state.runId) || ((state.runs || [])[0] || {}).runId;
+  if (!runId) return toast(t("no_data"));
+  try { await api("/api/open-dir", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ runId }) }); } catch (e) { toast(e.message); }
+}
+
+/* ============================== recipes ============================== */
+function exportRecipe() { downloadBlob("nautilus-lora-recipe.json", JSON.stringify({ app: "nautilus-lora-studio", version: boot ? boot.version : "", createdAt: new Date().toISOString(), config: readForm() }, null, 2)); }
+function importRecipeFile(file) {
+  const rd = new FileReader();
+  rd.onload = () => { try { const o = JSON.parse(rd.result); const c = o.config || o; if (!c || typeof c !== "object") throw new Error("bad recipe"); if (c.model) $("model").value = c.model; if (c.train) $("trainPath").value = c.train; writeParams({...boot.defaults, ...Object.fromEntries(PARAM_IDS.map(k => [k, c[k]]).filter(([, v]) => v !== undefined && v !== null))}); if (c.label != null) $("runLabel").value = c.label; if (c.extraArgs != null) $("extraArgs").value = c.extraArgs; if (c.train) loadDatasetInfo(c.train); toast(t("loaded_cfg")); } catch (e) { toast("import failed: " + e.message); } };
+  rd.readAsText(file, "utf-8");
+}
+
+/* ============================== wiring ============================== */
+function wire() {
+  $("langSelect").addEventListener("change", () => { LANG = $("langSelect").value; try { localStorage.setItem("nautilus.lora.lang", LANG); } catch (e) {} location.reload(); });
+  $("startBtn").onclick = () => startTraining(false);
+  $("queueBtn").onclick = () => startTraining(true);
+  $("stopBtn").onclick = stopTraining;
+  $("resetBtn").onclick = resetDefaults;
+  $("refreshBtn").onclick = async () => { await refreshState(); await refreshBootstrap(true); };
+  $("scanModelsBtn").onclick = () => scanModels(true);
+  $("inspectModelBtn").onclick = inspectModel;
+  $("datasetHealthBtn").onclick = datasetHealth;
+  $("newDatasetBtn").onclick = openDatasetBuilder;
+  $("applyPresetBtn").onclick = applyPreset;
+  $("savePresetBtn").onclick = savePreset;
+  $("deletePresetBtn").onclick = deletePreset;
+  $("autoSafeBtn").onclick = autoSafe;
+  $("copyCmdBtn").onclick = () => copyText(buildCmdFromForm());
+  $("copyCfgBtn").onclick = () => { navigator.clipboard.writeText(JSON.stringify(readForm(), null, 2)).then(() => toast(t("copied_cfg"))).catch(() => copyText(JSON.stringify(readForm(), null, 2))); };
+  $("dryRunBtn").onclick = preflight;
+  $("exportRecipeBtn").onclick = exportRecipe;
+  $("importRecipeBtn").onclick = () => $("recipeFile").click();
+  $("recipeFile").onchange = (e) => { if (e.target.files && e.target.files[0]) importRecipeFile(e.target.files[0]); e.target.value = ""; };
+  $("clearQueueBtn").onclick = clearQueue;
+  $("compareBtn").onclick = compareSelected;
+  $("downloadLogBtn").onclick = () => downloadArtifact("train.log", (state && state.runId ? state.runId : "run") + "-train.log");
+  $("downloadReportBtn").onclick = () => downloadArtifact("report.json", (state && state.runId ? state.runId : "run") + "-report.json");
+  $("openOutBtn").onclick = openOut;
+  $("evalBtn").onclick = startEval;
+  $("evalStopBtn").onclick = stopEval;
+  $("copyEvalCmdBtn").onclick = () => copyText(evalCmdText());
+  $("modalCloseBtn").onclick = closeModal;
+  $("modal").onclick = (e) => { if (e.target === $("modal")) closeModal(); };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); if (state && state.active) return; startTraining(false); } });
+  $("modelSelect").onchange = () => { if (val("modelSelect")) $("model").value = val("modelSelect"); updateCommandPreview(); };
+  $("datasetSelect").onchange = () => { const p = val("datasetSelect"); if (p) { $("trainPath").value = p; loadDatasetInfo(p); } };
+  $("trainPath").onchange = () => loadDatasetInfo(val("trainPath").trim());
+  $("trainPath").onkeydown = (e) => { if (e.key === "Enter") loadDatasetInfo(val("trainPath").trim()); };
+  $("model").onchange = updateCommandPreview;
+  for (const id of [...PARAM_IDS, "extraArgs", "runLabel"]) { const el = $(id); if (el) el.addEventListener("input", () => { if (PARAM_IDS.includes(id)) updateEstimate(); else updateCommandPreview(); }); }
+  $("runsBody").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-act]"); if (!btn) return;
+    if (btn.dataset.act === "load") loadRunConfig(btn.dataset.id);
+    if (btn.dataset.act === "del") deleteRun(btn.dataset.id);
+  });
+  $("runsBody").addEventListener("change", (e) => {
+    const cb = e.target.closest("input.runCheck"); if (!cb) return;
+    if (cb.checked) selectedRuns.add(cb.dataset.id); else selectedRuns.delete(cb.dataset.id);
+    setText("compareHint", selectedRuns.size ? t("compare_hint", { n: selectedRuns.size }) : t("choose_hint"));
+  });
+  // command preview refresh on reset defaults
+  const obs = new MutationObserver(() => {});
+  obs.observe(document.body, { childList: true, subtree: true });
+}
+async function init() {
+  applyI18n();
+  wire();
+  try { await refreshBootstrap(false); await refreshState(); }
+  catch (e) { toast(e.message || t("unknown_error")); }
+  pollTimer = setInterval(refreshState, 1500);
+}
+window.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
